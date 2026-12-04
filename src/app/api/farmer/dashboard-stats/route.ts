@@ -29,6 +29,9 @@ export async function GET() {
     revenueAgg,
     lowStockListings,
     monthlyRevenueAgg,
+    monthlyOrdersAgg,
+    orderStatusAgg,
+    categoryRevenueAgg,
     recentOrderDocs,
   ] = await Promise.all([
     ProduceListing.countDocuments({ farmerId: userId, status: "active" }),
@@ -61,21 +64,71 @@ export async function GET() {
         $match: {
           farmerId: userId,
           status: { $in: ["collected", "completed"] },
-          createdAt: {
-            $gte: new Date(new Date().setMonth(new Date().getMonth() - 5, 1)),
-          },
+          createdAt: { $gte: new Date(new Date().setMonth(new Date().getMonth() - 5, 1)) },
         },
       },
       {
         $group: {
-          _id: {
-            year: { $year: "$createdAt" },
-            month: { $month: "$createdAt" },
-          },
+          _id: { year: { $year: "$createdAt" }, month: { $month: "$createdAt" } },
           revenue: { $sum: "$totalAmount" },
         },
       },
       { $sort: { "_id.year": 1, "_id.month": 1 } },
+    ]),
+
+    // Monthly total orders for last 6 months (for line chart)
+    Order.aggregate([
+      {
+        $match: {
+          farmerId: userId,
+          createdAt: { $gte: new Date(new Date().setMonth(new Date().getMonth() - 5, 1)) },
+        },
+      },
+      {
+        $group: {
+          _id: { year: { $year: "$createdAt" }, month: { $month: "$createdAt" } },
+          orders: { $sum: 1 },
+        },
+      },
+      { $sort: { "_id.year": 1, "_id.month": 1 } },
+    ]),
+
+    // Order status breakdown for pie chart
+    Order.aggregate([
+      { $match: { farmerId: userId } },
+      { $group: { _id: "$status", count: { $sum: 1 } } },
+    ]),
+
+    // Revenue by listing category (top 6) for bar chart
+    Order.aggregate([
+      { $match: { farmerId: userId, status: { $in: ["collected", "completed"] } } },
+      {
+        $lookup: {
+          from: "producelistings",
+          localField: "listingId",
+          foreignField: "_id",
+          as: "listing",
+        },
+      },
+      { $unwind: { path: "$listing", preserveNullAndEmptyArrays: true } },
+      {
+        $lookup: {
+          from: "categories",
+          localField: "listing.categoryId",
+          foreignField: "_id",
+          as: "category",
+        },
+      },
+      { $unwind: { path: "$category", preserveNullAndEmptyArrays: true } },
+      {
+        $group: {
+          _id: { $ifNull: ["$category.name", "Other"] },
+          revenue: { $sum: "$totalAmount" },
+          orders: { $sum: 1 },
+        },
+      },
+      { $sort: { revenue: -1 } },
+      { $limit: 6 },
     ]),
 
     // Recent 5 orders
@@ -90,24 +143,51 @@ export async function GET() {
   const totalRevenue = revenueAgg[0]?.total ?? 0;
   const lowStockCount = lowStockListings.length;
 
-  // Build monthly revenue array with month labels for last 6 months
+  // Build monthly revenue + orders array with month labels for last 6 months
   const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   const now = new Date();
-  const monthlyRevenue: { month: string; revenue: number }[] = [];
+  const monthlyRevenue: { month: string; revenue: number; orders: number }[] = [];
 
   for (let i = 5; i >= 0; i--) {
     const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
     const year = d.getFullYear();
-    const month = d.getMonth() + 1; // 1-based
-    const found = monthlyRevenueAgg.find(
+    const month = d.getMonth() + 1;
+    const foundRev = monthlyRevenueAgg.find(
       (m: { _id: { year: number; month: number }; revenue: number }) =>
         m._id.year === year && m._id.month === month
     );
+    const foundOrd = monthlyOrdersAgg.find(
+      (m: { _id: { year: number; month: number }; orders: number }) =>
+        m._id.year === year && m._id.month === month
+    );
     monthlyRevenue.push({
-      month: `${monthNames[month - 1]} ${year !== now.getFullYear() ? year : ""}`.trim(),
-      revenue: found?.revenue ?? 0,
+      month: `${monthNames[month - 1]}${year !== now.getFullYear() ? ` ${year}` : ""}`,
+      revenue: foundRev?.revenue ?? 0,
+      orders: foundOrd?.orders ?? 0,
     });
   }
+
+  // Order status breakdown for pie chart
+  const STATUS_LABELS: Record<string, string> = {
+    confirmed: "Confirmed",
+    preparing: "Preparing",
+    ready: "Ready",
+    collected: "Collected",
+    completed: "Completed",
+    cancelled: "Cancelled",
+    cancelled_by_buyer: "Cancelled by Buyer",
+  };
+  const orderStatusBreakdown = (orderStatusAgg as { _id: string; count: number }[]).map((s) => ({
+    status: STATUS_LABELS[s._id] ?? s._id,
+    count: s.count,
+  }));
+
+  // Category revenue breakdown
+  const categoryRevenue = (categoryRevenueAgg as { _id: string; revenue: number; orders: number }[]).map((c) => ({
+    category: c._id,
+    revenue: c.revenue,
+    orders: c.orders,
+  }));
 
   // Format recent orders for the response
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -144,6 +224,8 @@ export async function GET() {
       sellingUnit: l.sellingUnit,
     })),
     monthlyRevenue,
+    orderStatusBreakdown,
+    categoryRevenue,
     recentOrders,
   });
 }

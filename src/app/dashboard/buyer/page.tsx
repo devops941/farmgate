@@ -26,6 +26,12 @@ import {
   YAxis,
   CartesianGrid,
   Tooltip,
+  PieChart,
+  Pie,
+  Cell,
+  Legend,
+  LineChart,
+  Line,
 } from "recharts";
 import { StatusTimeline, HistoryEntry } from "@/components/orders/StatusTimeline";
 import { AnalyticsPanel } from "@/components/reports/AnalyticsPanel";
@@ -319,59 +325,111 @@ function BuyerDashboardInner() {
 
       {tab === "dashboard" && (
         <div className="space-y-6">
-          {/* Row 2: 2 Recharts Visualizations */}
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+          {/* Row 2: 3 Chart Visualizations */}
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+            {/* Area Chart: Monthly Spending Trend */}
             <div className="rounded-xl border border-[#E4E0D7] bg-white p-5 shadow-sm">
-              <div className="mb-3 flex items-center justify-between">
-                <h2 className="text-sm font-bold text-[#242B28]">Monthly Spending Trend</h2>
-                <span className="text-xs text-[#777F79]">Completed orders (₹)</span>
+              <div className="mb-1 flex items-center justify-between">
+                <h2 className="text-sm font-bold text-[#242B28]">Monthly Spending</h2>
+                <span className="rounded-full bg-orange-50 px-2.5 py-1 text-[11px] font-semibold text-[#E18B48]">Last 6 Months</span>
               </div>
+              <p className="mb-3 text-xs text-[#777F79]">Total ₹ spent on completed orders</p>
               {stats?.monthlySpending && stats.monthlySpending.length > 0 ? (
-                <div className="h-56 w-full">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <AreaChart data={stats.monthlySpending}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="#E4E0D7" />
-                      <XAxis dataKey="month" tick={{ fill: "#777F79", fontSize: 12 }} />
-                      <YAxis tick={{ fill: "#777F79", fontSize: 12 }} />
-                      <Tooltip />
-                      <Area
-                        type="monotone"
-                        dataKey="spending"
-                        stroke="#E18B48"
-                        strokeWidth={2}
-                        fill="#E18B48"
-                        fillOpacity={0.22}
-                      />
-                    </AreaChart>
-                  </ResponsiveContainer>
-                </div>
+                <ResponsiveContainer width="100%" height={190}>
+                  <AreaChart data={stats.monthlySpending} margin={{ top: 4, right: 8, left: 0, bottom: 0 }}>
+                    <defs>
+                      <linearGradient id="spendGrad" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="5%" stopColor="#E18B48" stopOpacity={0.3} />
+                        <stop offset="95%" stopColor="#E18B48" stopOpacity={0} />
+                      </linearGradient>
+                    </defs>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#E4E0D7" />
+                    <XAxis dataKey="month" tick={{ fill: "#777F79", fontSize: 11 }} axisLine={false} tickLine={false} />
+                    <YAxis tick={{ fill: "#777F79", fontSize: 10 }} axisLine={false} tickLine={false}
+                      tickFormatter={(v) => `₹${v >= 1000 ? `${(v / 1000).toFixed(0)}k` : v}`} />
+                    <Tooltip
+                      formatter={(value: number) => [`₹${value.toLocaleString("en-IN")}`, "Spending"]}
+                      contentStyle={{ borderRadius: "0.5rem", border: "1px solid #e2e8f0", fontSize: "12px" }}
+                    />
+                    <Area type="monotone" dataKey="spending" stroke="#E18B48" strokeWidth={2.5}
+                      fill="url(#spendGrad)" dot={{ fill: "#E18B48", r: 3 }} activeDot={{ r: 5 }} />
+                  </AreaChart>
+                </ResponsiveContainer>
               ) : (
-                <div className="flex h-56 items-center justify-center rounded-lg border border-dashed border-[#E4E0D7] bg-[#F4F0E7]/40 text-xs text-[#777F79]">
-                  No completed spending history yet.
+                <div className="flex h-48 items-center justify-center rounded-lg border border-dashed border-[#E4E0D7] bg-[#F9F7F4] text-xs text-[#777F79]">
+                  No spending history yet
                 </div>
               )}
             </div>
 
+            {/* Bar Chart: Orders by Category */}
             <div className="rounded-xl border border-[#E4E0D7] bg-white p-5 shadow-sm">
-              <div className="mb-3 flex items-center justify-between">
+              <div className="mb-1 flex items-center justify-between">
                 <h2 className="text-sm font-bold text-[#242B28]">Orders by Category</h2>
-                <span className="text-xs text-[#777F79]">All placed orders</span>
+                <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-[#183C36]">Top 6</span>
               </div>
+              <p className="mb-3 text-xs text-[#777F79]">Order count per produce category</p>
               {stats?.categoryBreakdown && stats.categoryBreakdown.length > 0 ? (
-                <div className="h-56 w-full">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={stats.categoryBreakdown}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="#E4E0D7" />
-                      <XAxis dataKey="category" tick={{ fill: "#777F79", fontSize: 11 }} />
-                      <YAxis allowDecimals={false} tick={{ fill: "#777F79", fontSize: 12 }} />
-                      <Tooltip />
-                      <Bar dataKey="orders" fill="#183C36" radius={[6, 6, 0, 0]} />
-                    </BarChart>
-                  </ResponsiveContainer>
-                </div>
+                <ResponsiveContainer width="100%" height={190}>
+                  <BarChart data={stats.categoryBreakdown} margin={{ top: 4, right: 8, left: 0, bottom: 0 }}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#E4E0D7" />
+                    <XAxis dataKey="category" tick={{ fill: "#777F79", fontSize: 10 }} axisLine={false} tickLine={false} />
+                    <YAxis allowDecimals={false} tick={{ fill: "#777F79", fontSize: 11 }} axisLine={false} tickLine={false} />
+                    <Tooltip
+                      formatter={(value: number, name: string) => [value, name === "orders" ? "Orders" : "₹" + value.toLocaleString("en-IN")]}
+                      contentStyle={{ borderRadius: "0.5rem", border: "1px solid #e2e8f0", fontSize: "12px" }}
+                    />
+                    <Bar dataKey="orders" name="Orders" fill="#183C36" radius={[6, 6, 0, 0]} maxBarSize={36} />
+                  </BarChart>
+                </ResponsiveContainer>
               ) : (
-                <div className="flex h-56 items-center justify-center rounded-lg border border-dashed border-[#E4E0D7] bg-[#F4F0E7]/40 text-xs text-[#777F79]">
-                  Category breakdown will appear after your first order.
+                <div className="flex h-48 items-center justify-center rounded-lg border border-dashed border-[#E4E0D7] bg-[#F9F7F4] text-xs text-[#777F79]">
+                  Category breakdown will appear after first order
+                </div>
+              )}
+            </div>
+
+            {/* Pie Chart: Spending by Category */}
+            <div className="rounded-xl border border-[#E4E0D7] bg-white p-5 shadow-sm">
+              <div className="mb-1 flex items-center justify-between">
+                <h2 className="text-sm font-bold text-[#242B28]">Spend Distribution</h2>
+                <span className="rounded-full bg-violet-50 px-2.5 py-1 text-[11px] font-semibold text-violet-700">By Category</span>
+              </div>
+              <p className="mb-3 text-xs text-[#777F79]">₹ share across produce types</p>
+              {stats?.categoryBreakdown && stats.categoryBreakdown.length > 0 ? (
+                <ResponsiveContainer width="100%" height={190}>
+                  <PieChart>
+                    <Pie
+                      data={stats.categoryBreakdown}
+                      dataKey="spending"
+                      nameKey="category"
+                      cx="50%"
+                      cy="42%"
+                      outerRadius={68}
+                      innerRadius={30}
+                      paddingAngle={3}
+                      label={({ percent }) => percent > 0.08 ? `${(percent * 100).toFixed(0)}%` : ""}
+                      labelLine={false}
+                    >
+                      {stats.categoryBreakdown.map((_, i) => {
+                        const COLORS = ["#183C36", "#3D956C", "#E18B48", "#F4B484", "#64748b", "#a78bfa"];
+                        return <Cell key={i} fill={COLORS[i % COLORS.length]} />;
+                      })}
+                    </Pie>
+                    <Tooltip
+                      formatter={(value: number, name: string) => [`₹${Number(value).toLocaleString("en-IN")}`, name]}
+                      contentStyle={{ borderRadius: "0.5rem", border: "1px solid #e2e8f0", fontSize: "12px" }}
+                    />
+                    <Legend
+                      iconType="circle"
+                      iconSize={8}
+                      formatter={(value) => <span style={{ fontSize: 10, color: "#64748b" }}>{value}</span>}
+                    />
+                  </PieChart>
+                </ResponsiveContainer>
+              ) : (
+                <div className="flex h-48 items-center justify-center rounded-lg border border-dashed border-[#E4E0D7] bg-[#F9F7F4] text-xs text-[#777F79]">
+                  Complete orders to see spend distribution
                 </div>
               )}
             </div>

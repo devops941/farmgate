@@ -27,6 +27,12 @@ import {
   Tooltip,
   CartesianGrid,
   ResponsiveContainer,
+  LineChart,
+  Line,
+  PieChart,
+  Pie,
+  Cell,
+  Legend,
 } from "recharts";
 import { StatusTimeline, HistoryEntry } from "@/components/orders/StatusTimeline";
 import { AnalyticsPanel } from "@/components/reports/AnalyticsPanel";
@@ -63,7 +69,9 @@ interface KpiData {
     initialQuantity: number;
     sellingUnit: string;
   }[];
-  monthlyRevenue: { month: string; revenue: number }[];
+  monthlyRevenue: { month: string; revenue: number; orders: number }[];
+  orderStatusBreakdown: { status: string; count: number }[];
+  categoryRevenue: { category: string; revenue: number; orders: number }[];
   recentOrders: {
     _id: string;
     orderNumber: string;
@@ -342,50 +350,149 @@ function DashboardOverview({ onNavigate }: { onNavigate: (tab: FarmerTab) => voi
         </button>
       </div>
 
-      {/* Chart + Tables row */}
+      {/* Charts Row 1: Bar + Line */}
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
-        {/* Monthly Revenue Chart */}
+        {/* Bar Chart: Monthly Revenue */}
         <div className="rounded-xl border border-[#E4E0D7] bg-white p-5 shadow-sm">
-          <h3 className="mb-4 text-sm font-bold text-[#242B28]">Monthly Revenue (Last 6 Months)</h3>
+          <div className="mb-1 flex items-center justify-between">
+            <h3 className="text-sm font-bold text-[#242B28]">Monthly Revenue</h3>
+            <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-[#183C36]">Last 6 Months</span>
+          </div>
+          <p className="mb-3 text-xs text-[#777F79]">Realized earnings from collected orders</p>
           {loading ? (
-            <div className="h-48 animate-pulse rounded-lg bg-slate-200" />
+            <div className="h-52 animate-pulse rounded-lg bg-slate-100" />
           ) : (
-            <ResponsiveContainer width="100%" height={200}>
-              <BarChart
-                data={kpi?.monthlyRevenue ?? []}
-                margin={{ top: 4, right: 8, left: 0, bottom: 0 }}
-              >
+            <ResponsiveContainer width="100%" height={210}>
+              <BarChart data={kpi?.monthlyRevenue ?? []} margin={{ top: 4, right: 8, left: 0, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#E4E0D7" />
-                <XAxis
-                  dataKey="month"
-                  tick={{ fontSize: 11, fill: "#64748b" }}
-                  axisLine={false}
-                  tickLine={false}
-                />
-                <YAxis
-                  tick={{ fontSize: 11, fill: "#64748b" }}
-                  axisLine={false}
-                  tickLine={false}
-                  tickFormatter={(v) => `₹${v >= 1000 ? `${(v / 1000).toFixed(0)}k` : v}`}
-                />
+                <XAxis dataKey="month" tick={{ fontSize: 11, fill: "#64748b" }} axisLine={false} tickLine={false} />
+                <YAxis tick={{ fontSize: 11, fill: "#64748b" }} axisLine={false} tickLine={false}
+                  tickFormatter={(v) => `₹${v >= 1000 ? `${(v / 1000).toFixed(0)}k` : v}`} />
                 <Tooltip
-                  formatter={(value: number) => [
-                    `₹${value.toLocaleString("en-IN")}`,
-                    "Revenue",
-                  ]}
-                  contentStyle={{
-                    borderRadius: "0.5rem",
-                    border: "1px solid #e2e8f0",
-                    fontSize: "12px",
-                  }}
+                  formatter={(value: number) => [`₹${value.toLocaleString("en-IN")}`, "Revenue"]}
+                  contentStyle={{ borderRadius: "0.5rem", border: "1px solid #e2e8f0", fontSize: "12px" }}
                 />
-                <Bar dataKey="revenue" fill="#183C36" radius={[6, 6, 0, 0]} />
+                <Bar dataKey="revenue" fill="#183C36" radius={[6, 6, 0, 0]} maxBarSize={40} />
               </BarChart>
             </ResponsiveContainer>
           )}
         </div>
 
-        {/* Recent Orders */}
+        {/* Line Chart: Monthly Orders Trend */}
+        <div className="rounded-xl border border-[#E4E0D7] bg-white p-5 shadow-sm">
+          <div className="mb-1 flex items-center justify-between">
+            <h3 className="text-sm font-bold text-[#242B28]">Order Volume Trend</h3>
+            <span className="rounded-full bg-sky-50 px-2.5 py-1 text-[11px] font-semibold text-sky-700">Last 6 Months</span>
+          </div>
+          <p className="mb-3 text-xs text-[#777F79]">Total orders placed each month</p>
+          {loading ? (
+            <div className="h-52 animate-pulse rounded-lg bg-slate-100" />
+          ) : (
+            <ResponsiveContainer width="100%" height={210}>
+              <LineChart data={kpi?.monthlyRevenue ?? []} margin={{ top: 4, right: 8, left: 0, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#E4E0D7" />
+                <XAxis dataKey="month" tick={{ fontSize: 11, fill: "#64748b" }} axisLine={false} tickLine={false} />
+                <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: "#64748b" }} axisLine={false} tickLine={false} />
+                <Tooltip
+                  formatter={(value: number) => [value, "Orders"]}
+                  contentStyle={{ borderRadius: "0.5rem", border: "1px solid #e2e8f0", fontSize: "12px" }}
+                />
+                <Line
+                  type="monotone"
+                  dataKey="orders"
+                  stroke="#E18B48"
+                  strokeWidth={2.5}
+                  dot={{ fill: "#E18B48", r: 4 }}
+                  activeDot={{ r: 6 }}
+                />
+              </LineChart>
+            </ResponsiveContainer>
+          )}
+        </div>
+      </div>
+
+      {/* Charts Row 2: Pie + Bar (category) + Recent Orders */}
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
+        {/* Pie Chart: Order Status Breakdown */}
+        <div className="rounded-xl border border-[#E4E0D7] bg-white p-5 shadow-sm">
+          <div className="mb-1 flex items-center justify-between">
+            <h3 className="text-sm font-bold text-[#242B28]">Order Status</h3>
+            <span className="rounded-full bg-violet-50 px-2.5 py-1 text-[11px] font-semibold text-violet-700">Breakdown</span>
+          </div>
+          <p className="mb-3 text-xs text-[#777F79]">All-time order distribution</p>
+          {loading ? (
+            <div className="h-52 animate-pulse rounded-lg bg-slate-100" />
+          ) : !kpi?.orderStatusBreakdown?.length ? (
+            <div className="flex h-52 items-center justify-center rounded-lg border border-dashed border-[#E4E0D7] bg-[#F9F7F4] text-xs text-[#777F79]">
+              No orders yet
+            </div>
+          ) : (
+            <ResponsiveContainer width="100%" height={210}>
+              <PieChart>
+                <Pie
+                  data={kpi.orderStatusBreakdown}
+                  dataKey="count"
+                  nameKey="status"
+                  cx="50%"
+                  cy="45%"
+                  outerRadius={72}
+                  innerRadius={36}
+                  paddingAngle={3}
+                  label={({ name, percent }) =>
+                    percent > 0.08 ? `${(percent * 100).toFixed(0)}%` : ""
+                  }
+                  labelLine={false}
+                >
+                  {kpi.orderStatusBreakdown.map((_, i) => {
+                    const COLORS = ["#183C36", "#3D956C", "#E18B48", "#F4B484", "#64748b", "#D65B50", "#a78bfa"];
+                    return <Cell key={i} fill={COLORS[i % COLORS.length]} />;
+                  })}
+                </Pie>
+                <Tooltip
+                  formatter={(value: number, name: string) => [value, name]}
+                  contentStyle={{ borderRadius: "0.5rem", border: "1px solid #e2e8f0", fontSize: "12px" }}
+                />
+                <Legend
+                  iconType="circle"
+                  iconSize={8}
+                  formatter={(value) => <span style={{ fontSize: 11, color: "#64748b" }}>{value}</span>}
+                />
+              </PieChart>
+            </ResponsiveContainer>
+          )}
+        </div>
+
+        {/* Bar Chart: Revenue by Category */}
+        <div className="rounded-xl border border-[#E4E0D7] bg-white p-5 shadow-sm">
+          <div className="mb-1 flex items-center justify-between">
+            <h3 className="text-sm font-bold text-[#242B28]">Revenue by Category</h3>
+            <span className="rounded-full bg-orange-50 px-2.5 py-1 text-[11px] font-semibold text-[#E18B48]">Top 6</span>
+          </div>
+          <p className="mb-3 text-xs text-[#777F79]">Earnings split by produce category</p>
+          {loading ? (
+            <div className="h-52 animate-pulse rounded-lg bg-slate-100" />
+          ) : !kpi?.categoryRevenue?.length ? (
+            <div className="flex h-52 items-center justify-center rounded-lg border border-dashed border-[#E4E0D7] bg-[#F9F7F4] text-xs text-[#777F79]">
+              No sales data yet
+            </div>
+          ) : (
+            <ResponsiveContainer width="100%" height={210}>
+              <BarChart data={kpi.categoryRevenue} layout="vertical" margin={{ top: 4, right: 12, left: 4, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#E4E0D7" horizontal={false} />
+                <XAxis type="number" tick={{ fontSize: 10, fill: "#64748b" }} axisLine={false} tickLine={false}
+                  tickFormatter={(v) => `₹${v >= 1000 ? `${(v / 1000).toFixed(0)}k` : v}`} />
+                <YAxis type="category" dataKey="category" tick={{ fontSize: 10, fill: "#64748b" }} axisLine={false} tickLine={false} width={72} />
+                <Tooltip
+                  formatter={(value: number) => [`₹${value.toLocaleString("en-IN")}`, "Revenue"]}
+                  contentStyle={{ borderRadius: "0.5rem", border: "1px solid #e2e8f0", fontSize: "12px" }}
+                />
+                <Bar dataKey="revenue" fill="#E18B48" radius={[0, 6, 6, 0]} maxBarSize={22} />
+              </BarChart>
+            </ResponsiveContainer>
+          )}
+        </div>
+
+        {/* Recent Orders Table */}
         <div className="rounded-xl border border-[#E4E0D7] bg-white p-5 shadow-sm">
           <div className="mb-4 flex items-center justify-between">
             <h3 className="text-sm font-bold text-[#242B28]">Recent Orders</h3>
@@ -398,43 +505,29 @@ function DashboardOverview({ onNavigate }: { onNavigate: (tab: FarmerTab) => voi
           </div>
           {loading ? (
             <div className="space-y-3">
-              {Array.from({ length: 3 }).map((_, i) => (
-                <div key={i} className="animate-pulse flex items-center gap-3">
-                  <div className="h-10 flex-1 rounded bg-slate-200" />
-                </div>
+              {Array.from({ length: 4 }).map((_, i) => (
+                <div key={i} className="animate-pulse h-10 rounded bg-slate-100" />
               ))}
             </div>
           ) : !kpi?.recentOrders?.length ? (
             <p className="py-8 text-center text-sm text-[#777F79]">No orders yet.</p>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-xs">
-                <thead>
-                  <tr className="border-b border-[#E4E0D7] text-[#777F79]">
-                    <th className="pb-2 text-left font-medium">Order</th>
-                    <th className="pb-2 text-left font-medium">Buyer</th>
-                    <th className="pb-2 text-left font-medium">Amount</th>
-                    <th className="pb-2 text-left font-medium">Status</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {kpi.recentOrders.map((o) => (
-                    <tr key={o._id}>
-                      <td className="py-2.5">
-                        <div className="font-semibold text-[#777F79]">{o.orderNumber}</div>
-                        <div className="text-[#777F79] truncate max-w-[120px]">{o.listingTitle}</div>
-                      </td>
-                      <td className="py-2.5 text-[#777F79]">{o.buyerName}</td>
-                      <td className="py-2.5 font-semibold text-[#242B28]">
-                        ₹{o.totalAmount.toLocaleString("en-IN")}
-                      </td>
-                      <td className="py-2.5">
-                        <StatusBadge status={o.status} />
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+            <div className="space-y-2.5">
+              {kpi.recentOrders.map((o) => (
+                <div key={o._id} className="rounded-lg border border-[#E4E0D7] bg-[#F9F7F4] p-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="truncate text-xs font-semibold text-[#777F79]">{o.orderNumber}</div>
+                      <div className="truncate text-sm font-bold text-[#242B28]">{o.listingTitle}</div>
+                      <div className="text-xs text-[#777F79]">{o.buyerName}</div>
+                    </div>
+                    <div className="shrink-0 text-right">
+                      <div className="text-sm font-bold text-[#183C36]">₹{o.totalAmount.toLocaleString("en-IN")}</div>
+                      <StatusBadge status={o.status} />
+                    </div>
+                  </div>
+                </div>
+              ))}
             </div>
           )}
         </div>

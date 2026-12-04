@@ -4,8 +4,35 @@ import { useState, FormEvent, Suspense } from "react";
 import { signIn, getSession } from "next-auth/react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { Mail, Lock, Eye, EyeOff, Loader2 } from "lucide-react";
+import { Mail, Lock, Eye, EyeOff, Loader2, Zap } from "lucide-react";
 import { AuthShell } from "@/components/auth/AuthShell";
+
+const DEMO_ACCOUNTS = [
+  {
+    label: "Buyer",
+    email: "buyer1@farmgate.local",
+    password: "FarmGate@123",
+    role: "buyer",
+    color: "bg-[#E18B48] hover:bg-[#c97b3e]",
+    textColor: "text-white",
+  },
+  {
+    label: "Farmer",
+    email: "farmer1@farmgate.local",
+    password: "FarmGate@123",
+    role: "farmer",
+    color: "bg-[#3D956C] hover:bg-[#2e7254]",
+    textColor: "text-white",
+  },
+  {
+    label: "Super Admin",
+    email: "admin@gmail.com",
+    password: "Admin@123",
+    role: "admin",
+    color: "bg-[#183C36] hover:bg-[#122e29]",
+    textColor: "text-white",
+  },
+];
 
 function LoginForm() {
   const router = useRouter();
@@ -18,26 +45,20 @@ function LoginForm() {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [demoLoading, setDemoLoading] = useState<string | null>(null);
 
-  async function handleSubmit(e: FormEvent) {
-    e.preventDefault();
-    setError("");
-    setLoading(true);
-
+  async function doLogin(loginEmail: string, loginPassword: string) {
     const res = await signIn("credentials", {
-      email: email.trim().toLowerCase(),
-      password,
+      email: loginEmail.trim().toLowerCase(),
+      password: loginPassword,
       redirect: false,
     });
 
     if (res?.error) {
-      setLoading(false);
-      setError("Invalid email, password, or suspended account.");
-      return;
+      return false;
     }
 
     const session = await getSession();
-    setLoading(false);
 
     if (callbackUrl) {
       router.push(callbackUrl);
@@ -51,6 +72,26 @@ function LoginForm() {
       router.push("/");
     }
     router.refresh();
+    return true;
+  }
+
+  async function handleSubmit(e: FormEvent) {
+    e.preventDefault();
+    setError("");
+    setLoading(true);
+    const ok = await doLogin(email, password);
+    setLoading(false);
+    if (!ok) setError("Invalid email, password, or suspended account.");
+  }
+
+  async function handleDemoLogin(account: (typeof DEMO_ACCOUNTS)[number]) {
+    setError("");
+    setDemoLoading(account.role);
+    setEmail(account.email);
+    setPassword(account.password);
+    const ok = await doLogin(account.email, account.password);
+    setDemoLoading(null);
+    if (!ok) setError(`Demo login failed for ${account.label}. Run the seed script first.`);
   }
 
   return (
@@ -58,6 +99,44 @@ function LoginForm() {
       title="Welcome back"
       subtitle="Sign in to access your farmer, buyer, or administrator dashboard."
     >
+      {/* Demo Quick Login */}
+      <div className="mb-5 rounded-xl border border-[#E4E0D7] bg-[#F9F7F4] p-3">
+        <div className="mb-2 flex items-center gap-1.5">
+          <Zap className="h-3.5 w-3.5 text-[#E18B48]" />
+          <span className="text-xs font-semibold uppercase tracking-wide text-[#777F79]">
+            Quick Demo Login
+          </span>
+        </div>
+        <div className="grid grid-cols-3 gap-2">
+          {DEMO_ACCOUNTS.map((account) => (
+            <button
+              key={account.role}
+              type="button"
+              disabled={demoLoading !== null || loading}
+              onClick={() => handleDemoLogin(account)}
+              className={`flex items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-xs font-semibold transition disabled:opacity-60 ${account.color} ${account.textColor}`}
+            >
+              {demoLoading === account.role ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : null}
+              {account.label}
+            </button>
+          ))}
+        </div>
+        <p className="mt-2 text-center text-[10px] text-[#9BA49E]">
+          One click — fills credentials &amp; signs in automatically
+        </p>
+      </div>
+
+      <div className="relative mb-5">
+        <div className="absolute inset-0 flex items-center">
+          <div className="w-full border-t border-[#E4E0D7]" />
+        </div>
+        <div className="relative flex justify-center">
+          <span className="bg-white px-3 text-xs text-[#9BA49E]">or sign in manually</span>
+        </div>
+      </div>
+
       {registered && (
         <div className="mb-4 rounded-lg border border-[#3D956C]/30 bg-[#3D956C]/10 p-3 text-sm text-[#183C36]">
           Account created successfully! Please sign in with your credentials.
