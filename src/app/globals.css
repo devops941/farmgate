@@ -1,0 +1,38 @@
+@import "tailwindcss";
+
+:root {
+  --fg-primary: #183c36;
+  --fg-primary-hover: #122e29;
+  --fg-secondary: #e18b48;
+  --fg-secondary-hover: #cc7735;
+  --fg-bg: #f4f0e7;
+  --fg-surface: #ffffff;
+  --fg-text: #242b28;
+  --fg-muted: #777f79;
+  --fg-border: #e4e0d7;
+  --fg-success: #3d956c;
+  --fg-warning: #e5a343;
+  --fg-error: #d65b50;
+}
+
+body {
+  background-color: var(--fg-bg);
+  color: var(--fg-text);
+  font-family: var(--font-plus-jakarta), var(--font-dm-sans), system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+*:focus-visible {
+  outline: 2px solid var(--fg-secondary);
+  outline-offset: 2px;
+}
+
+/* Smooth subtle transitions for interactive controls */
+button,
+a,
+input,
+select,
+textarea {
+  transition: color 150ms ease, background-color 150ms ease, border-color 150ms ease,
+    box-shadow 150ms ease;
+}
