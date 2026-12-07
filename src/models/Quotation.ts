@@ -101,7 +101,5 @@ const quotationSchema = new Schema<IQuotation>(
   }
 );
 
-export const Quotation = mongoose.model<IQuotation>(
-  'Quotation',
-  quotationSchema
-);
+export const Quotation =
+  mongoose.models.Quotation || mongoose.model<IQuotation>('Quotation', quotationSchema);

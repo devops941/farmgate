@@ -95,7 +95,6 @@ bulkPurchaseRequestSchema.index({ categoryId: 1, status: 1 });
 bulkPurchaseRequestSchema.index({ status: 1, expiresAt: 1 });
 bulkPurchaseRequestSchema.index({ createdAt: -1 });
 
-export const BulkPurchaseRequest = mongoose.model<IBulkPurchaseRequest>(
-  'BulkPurchaseRequest',
-  bulkPurchaseRequestSchema
-);
+export const BulkPurchaseRequest =
+  mongoose.models.BulkPurchaseRequest ||
+  mongoose.model<IBulkPurchaseRequest>('BulkPurchaseRequest', bulkPurchaseRequestSchema);

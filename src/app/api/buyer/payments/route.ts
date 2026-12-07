@@ -9,7 +9,7 @@ import { AppError, handleApiError, ok } from "@/lib/api-response";
 
 const submitPaymentSchema = z.object({
   orderId: z.string().min(1),
-  paymentMethod: z.enum(["cash_on_pickup", "bank_transfer", "upi_manual"]),
+  paymentMethod: z.enum(["cash_on_pickup", "upi", "bank_transfer", "upi_manual", "other"]),
   referenceNumber: z.string().trim().max(120).optional(),
   notes: z.string().trim().max(400).optional(),
 });
@@ -27,7 +27,8 @@ export async function GET(req: NextRequest) {
         .populate("orderId", "orderNumber totalAmount quantity sellingUnit")
         .lean();
       const payment = rawPayment as unknown as {
-        status: string;
+        paymentStatus?: string;
+        status?: string;
         paymentMethod: string;
         referenceNumber?: string;
         amount: number;
@@ -38,7 +39,8 @@ export async function GET(req: NextRequest) {
           sellingUnit: string;
         };
       } | null;
-      if (!payment || (payment.status !== "verified" && payment.status !== "confirmed")) {
+      const pStatus = payment?.paymentStatus ?? payment?.status;
+      if (!payment || (pStatus !== "verified" && pStatus !== "confirmed")) {
         throw new AppError("Receipt available only for verified payments", 404);
       }
 
@@ -52,7 +54,7 @@ export async function GET(req: NextRequest) {
           {
             col1: orderInfo.orderNumber,
             col2: `${orderInfo.quantity} ${orderInfo.sellingUnit}`,
-            col3: payment.status,
+            col3: pStatus,
             col4: payment.amount.toFixed(2),
           },
         ]
@@ -93,17 +95,49 @@ export async function POST(req: NextRequest) {
       buyerId: session.user.id,
     });
     if (!order) throw new AppError("Order not found", 404);
+    if (order.status === "cancelled") {
+      throw new AppError("Cannot record payment for a cancelled order", 400);
+    }
 
-    const record = await PaymentRecord.create({
-      orderId: order._id,
-      buyerId: session.user.id,
-      farmerId: order.farmerId,
-      amount: order.totalAmount,
-      paymentMethod: parsed.paymentMethod,
-      referenceNumber: parsed.referenceNumber,
-      notes: parsed.notes,
-      status: "submitted",
-    });
+    const normalizedMethod =
+      parsed.paymentMethod === "upi_manual" ? "upi" : parsed.paymentMethod;
+
+    const existing = await PaymentRecord.findOne({ orderId: order._id });
+    if (
+      existing &&
+      (existing.paymentStatus === "submitted" || existing.paymentStatus === "verified")
+    ) {
+      throw new AppError(
+        `Payment already ${existing.paymentStatus} for order ${order.orderNumber}`,
+        409
+      );
+    }
+
+    const record = existing
+      ? await PaymentRecord.findByIdAndUpdate(
+          existing._id,
+          {
+            $set: {
+              paymentMethod: normalizedMethod,
+              referenceNumber: parsed.referenceNumber,
+              notes: parsed.notes,
+              paymentStatus: "submitted",
+              submittedAt: new Date(),
+            },
+          },
+          { new: true }
+        )
+      : await PaymentRecord.create({
+          orderId: order._id,
+          buyerId: session.user.id,
+          farmerId: order.farmerId,
+          amount: order.totalAmount,
+          paymentMethod: normalizedMethod,
+          referenceNumber: parsed.referenceNumber,
+          notes: parsed.notes,
+          paymentStatus: "submitted",
+          submittedAt: new Date(),
+        });
 
     return ok(record, 201);
   } catch (error) {

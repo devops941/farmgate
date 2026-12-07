@@ -36,7 +36,7 @@ export async function GET() {
           },
         ]),
         Order.aggregate([
-          { $match: { ...orderMatch, status: "collected" } },
+          { $match: { ...orderMatch, status: { $in: ["collected", "completed"] } } },
           {
             $group: {
               _id: { $dateToString: { format: "%Y-%m-%d", date: "$createdAt" } },
@@ -64,14 +64,18 @@ export async function GET() {
           : Promise.resolve(0),
       ]);
 
-    const fulfilled = ordersByStatus.find((s) => s._id === "collected");
+    const fulfilledRows = ordersByStatus.filter(
+      (s) => s._id === "collected" || s._id === "completed"
+    );
+    const fulfilledOrders = fulfilledRows.reduce((acc, s) => acc + s.count, 0);
+    const fulfilledRevenue = fulfilledRows.reduce((acc, s) => acc + s.totalAmount, 0);
     const totalOrders = ordersByStatus.reduce((acc, s) => acc + s.count, 0);
 
     return ok({
       summary: {
         totalOrders,
-        fulfilledOrders: fulfilled?.count ?? 0,
-        fulfilledRevenue: fulfilled?.totalAmount ?? 0,
+        fulfilledOrders,
+        fulfilledRevenue,
         openFlagsCount,
       },
       ordersByStatus,

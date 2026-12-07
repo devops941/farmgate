@@ -2,6 +2,8 @@ import { NextRequest } from "next/server";
 import { z } from "zod";
 import { connectDB } from "@/lib/db";
 import { ProduceListing } from "@/models/ProduceListing";
+import "@/models/Category";
+import "@/models/User";
 import { requireRole } from "@/lib/rbac";
 import { AppError, handleApiError, ok } from "@/lib/api-response";
 

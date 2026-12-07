@@ -4,6 +4,7 @@ import mongoose from "mongoose";
 import { connectDB } from "@/lib/db";
 import { PaymentRecord } from "@/models/PaymentRecord";
 import { Order } from "@/models/Order";
+import "@/models/User";
 import { requireRole } from "@/lib/rbac";
 import { recordAuditLog } from "@/lib/audit";
 import { generateSimplePdfReport } from "@/lib/pdf";
@@ -35,7 +36,7 @@ export async function GET(req: NextRequest) {
 
     const grossMarketplaceSales = completedOrders.reduce((s, o) => s + o.totalAmount, 0);
     const verifiedTotal = payments
-      .filter((p) => p.status === "verified" || p.status === "confirmed")
+      .filter((p) => p.paymentStatus === "verified")
       .reduce((s, p) => s + p.amount, 0);
 
     if (format === "pdf") {
@@ -46,7 +47,7 @@ export async function GET(req: NextRequest) {
         payments.map((p) => ({
           col1: (p.orderId as unknown as { orderNumber?: string })?.orderNumber ?? "N/A",
           col2: p.paymentMethod,
-          col3: p.status,
+          col3: p.paymentStatus,
           col4: p.amount.toFixed(2),
         }))
       );
@@ -64,7 +65,7 @@ export async function GET(req: NextRequest) {
       summary: {
         grossMarketplaceSales,
         verifiedTotal,
-        pendingPaymentsCount: payments.filter((p) => p.status === "submitted").length,
+        pendingPaymentsCount: payments.filter((p) => p.paymentStatus === "submitted").length,
       },
       payments,
     });
@@ -83,7 +84,7 @@ export async function PATCH(req: NextRequest) {
       parsed.paymentId,
       {
         $set: {
-          status: parsed.status,
+          paymentStatus: parsed.status,
           verifiedBy: new mongoose.Types.ObjectId(session.user.id),
           verifiedAt: new Date(),
           notes: parsed.notes,

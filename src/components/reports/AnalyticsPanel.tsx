@@ -7,13 +7,18 @@ import {
   Bar,
   AreaChart,
   Area,
+  PieChart,
+  Pie,
+  Cell,
   XAxis,
   YAxis,
   Tooltip,
   CartesianGrid,
+  Legend,
 } from "recharts";
 import { Download } from "lucide-react";
 
+const PIE_COLORS = ["#183C36", "#3D956C", "#E18B48", "#5A8F7B", "#9BA49E", "#D65B50"];
 interface ReportData {
   summary: {
     totalOrders: number;
@@ -121,7 +126,9 @@ export function AnalyticsPanel({ showStockExport = true }: { showStockExport?: b
                 <CartesianGrid strokeDasharray="3 3" stroke="#E4E0D7" />
                 <XAxis dataKey="_id" tick={{ fill: "#777F79", fontSize: 12 }} />
                 <YAxis tick={{ fill: "#777F79", fontSize: 12 }} />
-                <Tooltip />
+                <Tooltip
+                  formatter={(value: number) => [`₹${Number(value).toFixed(2)}`, "Revenue"]}
+                />
                 <Area
                   type="monotone"
                   dataKey="revenue"
@@ -134,6 +141,69 @@ export function AnalyticsPanel({ showStockExport = true }: { showStockExport?: b
             </ResponsiveContainer>
           </div>
         </div>
+
+        <div className="rounded-xl border border-[#E4E0D7] bg-white p-5 shadow-sm">
+          <h3 className="mb-3 text-sm font-semibold text-[#242B28]">
+            Order Value Distribution by Status
+          </h3>
+          <div className="h-64 w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <PieChart>
+                <Pie
+                  data={data.ordersByStatus}
+                  dataKey="totalAmount"
+                  nameKey="_id"
+                  cx="50%"
+                  cy="50%"
+                  outerRadius={82}
+                  label={({ _id }) => String(_id)}
+                >
+                  {data.ordersByStatus.map((entry, idx) => (
+                    <Cell
+                      key={entry._id}
+                      fill={PIE_COLORS[idx % PIE_COLORS.length]}
+                    />
+                  ))}
+                </Pie>
+                <Tooltip
+                  formatter={(value: number) => [`₹${Number(value).toFixed(2)}`, "Value"]}
+                />
+                <Legend />
+              </PieChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+
+        {data.stockSummary.length > 0 && (
+          <div className="rounded-xl border border-[#E4E0D7] bg-white p-5 shadow-sm">
+            <h3 className="mb-3 text-sm font-semibold text-[#242B28]">
+              Active Stock &amp; Listings by Unit
+            </h3>
+            <div className="h-64 w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={data.stockSummary}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#E4E0D7" />
+                  <XAxis dataKey="_id" tick={{ fill: "#777F79", fontSize: 12 }} />
+                  <YAxis tick={{ fill: "#777F79", fontSize: 12 }} />
+                  <Tooltip />
+                  <Legend />
+                  <Bar
+                    dataKey="activeListings"
+                    name="Active Listings"
+                    fill="#3D956C"
+                    radius={[6, 6, 0, 0]}
+                  />
+                  <Bar
+                    dataKey="remainingStock"
+                    name="Remaining Stock"
+                    fill="#E18B48"
+                    radius={[6, 6, 0, 0]}
+                  />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

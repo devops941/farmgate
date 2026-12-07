@@ -4,6 +4,8 @@ import mongoose from "mongoose";
 import { connectDB } from "@/lib/db";
 import { Dispute } from "@/models/Dispute";
 import { SupportTicket } from "@/models/SupportTicket";
+import "@/models/Order";
+import "@/models/User";
 import { requireRole } from "@/lib/rbac";
 import { recordAuditLog } from "@/lib/audit";
 import { AppError, handleApiError, ok } from "@/lib/api-response";
@@ -27,7 +29,7 @@ export async function GET() {
         .sort({ createdAt: -1 })
         .lean(),
       SupportTicket.find()
-        .populate("userId", "name email role")
+        .populate("createdBy", "name email role")
         .sort({ createdAt: -1 })
         .lean(),
     ]);
@@ -50,9 +52,9 @@ export async function PATCH(req: NextRequest) {
         {
           $set: {
             status: parsed.status,
-            resolutionNotes: parsed.resolutionNotes,
-            assignedAdmin: new mongoose.Types.ObjectId(session.user.id),
-            ...(parsed.status === "resolved" || parsed.status === "closed"
+            resolution: parsed.resolutionNotes,
+            assignedTo: new mongoose.Types.ObjectId(session.user.id),
+            ...(parsed.status.startsWith("resolved") || parsed.status === "closed"
               ? { resolvedAt: new Date() }
               : {}),
           },
@@ -77,7 +79,8 @@ export async function PATCH(req: NextRequest) {
         $set: {
           status: parsed.status,
           resolutionNotes: parsed.resolutionNotes,
-          assignedAdmin: new mongoose.Types.ObjectId(session.user.id),
+          assignedTo: new mongoose.Types.ObjectId(session.user.id),
+          ...(parsed.status === "resolved" ? { resolvedAt: new Date() } : {}),
         },
       },
       { new: true }

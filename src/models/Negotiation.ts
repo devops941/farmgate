@@ -139,7 +139,5 @@ const negotiationSchema = new Schema<INegotiation>(
   }
 );
 
-export const Negotiation = mongoose.model<INegotiation>(
-  'Negotiation',
-  negotiationSchema
-);
+export const Negotiation =
+  mongoose.models.Negotiation || mongoose.model<INegotiation>('Negotiation', negotiationSchema);

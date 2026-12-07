@@ -104,4 +104,5 @@ disputeSchema.index({ orderId: 1, status: 1 });
 disputeSchema.index({ raisedBy: 1, status: 1 });
 disputeSchema.index({ createdAt: -1 });
 
-export const Dispute = mongoose.model<IDispute>('Dispute', disputeSchema);
+export const Dispute =
+  mongoose.models.Dispute || mongoose.model<IDispute>('Dispute', disputeSchema);

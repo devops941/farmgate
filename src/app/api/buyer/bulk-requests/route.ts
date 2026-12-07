@@ -3,6 +3,8 @@ import { z } from "zod";
 import { connectDB } from "@/lib/db";
 import { BulkPurchaseRequest } from "@/models/BulkPurchaseRequest";
 import { Quotation } from "@/models/Quotation";
+import "@/models/Category";
+import "@/models/User";
 import { requireAuth, requireRole } from "@/lib/rbac";
 import { AppError, handleApiError, ok } from "@/lib/api-response";
 
@@ -30,7 +32,9 @@ export async function GET() {
     await connectDB();
 
     const filter =
-      session.user.role === "buyer" ? { buyerId: session.user.id } : { status: "open" };
+      session.user.role === "buyer"
+        ? { buyerId: session.user.id }
+        : { status: { $in: ["open", "receiving_quotes"] } };
 
     const bulkRequests = await BulkPurchaseRequest.find(filter)
       .populate("categoryId", "name")
@@ -39,9 +43,14 @@ export async function GET() {
       .lean();
 
     const quotes = await Quotation.find(
-      session.user.role === "farmer" ? { farmerId: session.user.id } : {}
+      session.user.role === "farmer"
+        ? { farmerId: session.user.id }
+        : session.user.role === "buyer"
+          ? { buyerId: session.user.id }
+          : {}
     )
-      .populate("farmerId", "name farmName")
+      .populate("farmerId", "name farmName phone")
+      .sort({ createdAt: -1 })
       .lean();
 
     return ok({ bulkRequests, quotes });
@@ -60,7 +69,7 @@ export async function POST(req: NextRequest) {
     if (session.user.role === "farmer") {
       const parsed = submitQuoteSchema.parse(body);
       const bulkReq = await BulkPurchaseRequest.findById(parsed.bulkRequestId);
-      if (!bulkReq || bulkReq.status !== "open") {
+      if (!bulkReq || (bulkReq.status !== "open" && bulkReq.status !== "receiving_quotes")) {
         throw new AppError("Open bulk request not found", 404);
       }
 
@@ -68,12 +77,18 @@ export async function POST(req: NextRequest) {
         bulkRequestId: bulkReq._id,
         farmerId: session.user.id,
         buyerId: bulkReq.buyerId,
-        offeredQuantity: parsed.offeredQuantity,
-        offeredPricePerUnit: parsed.offeredPricePerUnit,
-        totalQuotedPrice: parsed.offeredQuantity * parsed.offeredPricePerUnit,
-        notes: parsed.notes,
-        status: "submitted",
-        expiresAt: new Date(Date.now() + 7 * 86400000),
+        quotedQuantity: parsed.offeredQuantity,
+        quotedUnit: bulkReq.requiredUnit,
+        unitPrice: parsed.offeredPricePerUnit,
+        totalPrice: parsed.offeredQuantity * parsed.offeredPricePerUnit,
+        validUntil: new Date(Date.now() + 7 * 86400000),
+        additionalNotes: parsed.notes,
+        status: "sent",
+      });
+
+      await BulkPurchaseRequest.findByIdAndUpdate(bulkReq._id, {
+        $inc: { receivedQuotations: 1 },
+        $set: { status: "receiving_quotes" },
       });
 
       return ok(quote, 201);
@@ -81,9 +96,21 @@ export async function POST(req: NextRequest) {
 
     await requireRole(["buyer"]);
     const parsed = createBulkSchema.parse(body);
+    const expiresAt = new Date(
+      Math.max(parsed.requiredByDate.getTime(), Date.now() + 7 * 86400000)
+    );
     const created = await BulkPurchaseRequest.create({
       buyerId: session.user.id,
-      ...parsed,
+      categoryId: parsed.categoryId,
+      productDescription: parsed.title,
+      requiredQuantity: parsed.requiredQuantity,
+      requiredUnit: parsed.sellingUnit,
+      requiredByDate: parsed.requiredByDate,
+      targetPricePerUnit: parsed.targetPricePerUnit,
+      district: parsed.preferredDistrict,
+      location: parsed.preferredDistrict,
+      additionalRequirements: parsed.description,
+      expiresAt,
       status: "open",
     });
 
@@ -115,7 +142,7 @@ export async function PATCH(req: NextRequest) {
 
     if (action === "accept") {
       await BulkPurchaseRequest.findByIdAndUpdate(quote.bulkRequestId, {
-        $set: { status: "awarded" },
+        $set: { status: "completed", selectedQuotationId: quote._id },
       });
     }
 

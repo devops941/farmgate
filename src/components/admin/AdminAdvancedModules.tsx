@@ -4,11 +4,25 @@ import { useEffect, useState, useCallback, FormEvent } from "react";
 import { ShieldCheck, FileText, Settings, AlertCircle } from "lucide-react";
 
 export function AdminVerificationsTab() {
-  const [requests, setRequests] = useState<{ _id: string; status: string; farmerId?: { name: string; email: string }; farmId?: { name: string; district: string } }[]>([]);
+  const [requests, setRequests] = useState<{ _id: string; status: string; farmerNotes?: string; farmerId?: { name: string; email: string }; farmId?: { farmName?: string; name?: string; district?: string } }[]>([]);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {
-    const res = await fetch("/api/admin/verifications").then((r) => r.json());
-    if (res.ok) setRequests(res.data);
+    setLoading(true);
+    setError("");
+    try {
+      const res = await fetch("/api/admin/verifications").then((r) => r.json());
+      if (res.ok) {
+        setRequests(res.data);
+      } else {
+        setError(res.error || "Failed to load verification requests.");
+      }
+    } catch {
+      setError("Unable to load verification requests.");
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
   useEffect(() => {
@@ -26,7 +40,16 @@ export function AdminVerificationsTab() {
 
   return (
     <div className="space-y-3">
-      {requests.length === 0 ? (
+      {error && (
+        <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-700">
+          {error}
+        </div>
+      )}
+      {loading ? (
+        <div className="rounded-xl border border-[#E4E0D7] bg-white py-12 text-center text-sm text-[#777F79]">
+          Loading verification requests...
+        </div>
+      ) : requests.length === 0 ? (
         <div className="rounded-xl border border-dashed border-[#E4E0D7] bg-white py-12 text-center text-sm text-[#777F79]">
           No farmer verification requests in queue.
         </div>
@@ -36,13 +59,14 @@ export function AdminVerificationsTab() {
             <div>
               <div className="flex items-center gap-1.5 font-bold text-[#242B28]">
                 <ShieldCheck className="h-4 w-4 text-[#183C36]" />
-                <span>{r.farmerId?.name} ({r.farmId?.name || "Farm"})</span>
+                <span>{r.farmerId?.name || "Farmer"} ({r.farmId?.farmName || r.farmId?.name || "Farm"})</span>
               </div>
-              <div className="text-[#777F79]">{r.farmerId?.email} • {r.farmId?.district}</div>
+              <div className="text-[#777F79]">{r.farmerId?.email} {r.farmId?.district ? `• ${r.farmId.district}` : ""}</div>
+              {r.farmerNotes && <div className="mt-1 text-[#777F79]">{r.farmerNotes}</div>}
             </div>
             <div className="flex items-center gap-2">
               <span className="rounded-full bg-[#F4F0E7] px-2.5 py-0.5 font-semibold capitalize">{r.status.replace(/_/g, " ")}</span>
-              {r.status === "pending" && (
+              {(r.status === "pending" || r.status === "under_review" || r.status === "info_requested") && (
                 <>
                   <button onClick={() => act(r._id, "approve")} className="rounded-lg bg-[#183C36] px-3 py-1 font-semibold text-white">Approve</button>
                   <button onClick={() => act(r._id, "reject")} className="rounded-lg border border-red-200 px-3 py-1 font-semibold text-red-600">Reject</button>
@@ -61,7 +85,7 @@ export function AdminVerificationsTab() {
 
 export function AdminFinanceTab() {
   const [summary, setSummary] = useState<{ grossMarketplaceSales: number; verifiedTotal: number; pendingPaymentsCount: number } | null>(null);
-  const [payments, setPayments] = useState<{ _id: string; paymentMethod: string; amount: number; status: string; orderId?: { orderNumber: string }; buyerId?: { name: string } }[]>([]);
+  const [payments, setPayments] = useState<{ _id: string; paymentMethod: string; amount: number; paymentStatus?: string; status?: string; orderId?: { orderNumber: string }; buyerId?: { name: string } }[]>([]);
 
   const load = useCallback(async () => {
     const res = await fetch("/api/admin/finance").then((r) => r.json());
@@ -111,27 +135,30 @@ export function AdminFinanceTab() {
       )}
 
       <div className="space-y-2">
-        {payments.map((p) => (
-          <div key={p._id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E4E0D7] bg-white p-3 text-xs">
-            <span><strong>{p.orderId?.orderNumber}</strong> • {p.buyerId?.name} • {p.paymentMethod} • ₹{p.amount}</span>
-            <div className="flex items-center gap-2">
-              <span className="rounded-full bg-[#F4F0E7] px-2.5 py-0.5 capitalize">{p.status}</span>
-              {p.status === "submitted" && (
-                <>
-                  <button onClick={() => verifyPayment(p._id, "verified")} className="rounded-lg bg-[#183C36] px-2.5 py-1 font-semibold text-white">Verify</button>
-                  <button onClick={() => verifyPayment(p._id, "rejected")} className="rounded-lg border border-red-200 px-2.5 py-1 font-semibold text-red-600">Reject</button>
-                </>
-              )}
+        {payments.map((p) => {
+          const pStatus = p.paymentStatus ?? p.status ?? "pending";
+          return (
+            <div key={p._id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E4E0D7] bg-white p-3 text-xs">
+              <span><strong>{p.orderId?.orderNumber}</strong> • {p.buyerId?.name} • {p.paymentMethod.replace(/_/g, " ")} • ₹{p.amount}</span>
+              <div className="flex items-center gap-2">
+                <span className="rounded-full bg-[#F4F0E7] px-2.5 py-0.5 capitalize">{pStatus}</span>
+                {pStatus === "submitted" && (
+                  <>
+                    <button onClick={() => verifyPayment(p._id, "verified")} className="rounded-lg bg-[#183C36] px-2.5 py-1 font-semibold text-white">Verify</button>
+                    <button onClick={() => verifyPayment(p._id, "rejected")} className="rounded-lg border border-red-200 px-2.5 py-1 font-semibold text-red-600">Reject</button>
+                  </>
+                )}
+              </div>
             </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
     </div>
   );
 }
 
 export function AdminDisputesTab() {
-  const [disputes, setDisputes] = useState<{ _id: string; disputeNumber: string; reason: string; status: string; orderId?: { orderNumber: string } }[]>([]);
+  const [disputes, setDisputes] = useState<{ _id: string; disputeNumber: string; disputeType?: string; reason?: string; status: string; orderId?: { orderNumber: string } }[]>([]);
   const [tickets, setTickets] = useState<{ _id: string; ticketNumber: string; subject: string; status: string }[]>([]);
 
   const load = useCallback(async () => {
@@ -163,11 +190,14 @@ export function AdminDisputesTab() {
         </h3>
         {disputes.map((d) => (
           <div key={d._id} className="flex items-center justify-between rounded-xl border border-[#E4E0D7] bg-white p-3 text-xs">
-            <span><strong>{d.disputeNumber}</strong> ({d.orderId?.orderNumber}) • {d.reason.replace(/_/g, " ")}</span>
+            <span><strong>{d.disputeNumber}</strong> ({d.orderId?.orderNumber}) • {(d.disputeType || d.reason || "other").replace(/_/g, " ")}</span>
             <div className="flex items-center gap-2">
-              <span className="rounded-full bg-[#F4F0E7] px-2.5 py-0.5 capitalize">{d.status}</span>
-              {d.status === "open" && (
-                <button onClick={() => resolve("dispute", d._id, "resolved")} className="rounded-lg bg-[#183C36] px-2.5 py-1 font-semibold text-white">Resolve</button>
+              <span className="rounded-full bg-[#F4F0E7] px-2.5 py-0.5 capitalize">{d.status.replace(/_/g, " ")}</span>
+              {(d.status === "open" ||
+                d.status === "under_review" ||
+                d.status === "awaiting_evidence" ||
+                d.status === "escalated") && (
+                <button onClick={() => resolve("dispute", d._id, "resolved_mutual")} className="rounded-lg bg-[#183C36] px-2.5 py-1 font-semibold text-white">Resolve</button>
               )}
             </div>
           </div>
@@ -180,8 +210,8 @@ export function AdminDisputesTab() {
           <div key={t._id} className="flex items-center justify-between rounded-xl border border-[#E4E0D7] bg-white p-3 text-xs">
             <span><strong>{t.ticketNumber}</strong> • {t.subject}</span>
             <div className="flex items-center gap-2">
-              <span className="rounded-full bg-[#F4F0E7] px-2.5 py-0.5 capitalize">{t.status}</span>
-              {t.status !== "resolved" && (
+              <span className="rounded-full bg-[#F4F0E7] px-2.5 py-0.5 capitalize">{t.status.replace(/_/g, " ")}</span>
+              {t.status !== "resolved" && t.status !== "closed" && (
                 <button onClick={() => resolve("ticket", t._id, "resolved")} className="rounded-lg bg-[#183C36] px-2.5 py-1 font-semibold text-white">Resolve</button>
               )}
             </div>
@@ -196,9 +226,11 @@ export function AdminSettingsAuditTab() {
   const [platformName, setPlatformName] = useState("FarmGate Connect");
   const [defaultCurrency, setDefaultCurrency] = useState("INR");
   const [cancellationWindowHours, setCancellationWindowHours] = useState(24);
+  const [maintenanceMode, setMaintenanceMode] = useState(false);
   const [announcementBanner, setAnnouncementBanner] = useState("");
-  const [logs, setLogs] = useState<{ _id: string; action: string; entityType: string; description: string; createdAt: string }[]>([]);
+  const [logs, setLogs] = useState<{ _id: string; action: string; entityType: string; entityIdentifier?: string; actorEmail?: string; description?: string; createdAt: string }[]>([]);
   const [msg, setMsg] = useState("");
+  const [error, setError] = useState("");
 
   const load = useCallback(async () => {
     const res = await fetch("/api/admin/settings").then((r) => r.json());
@@ -206,6 +238,7 @@ export function AdminSettingsAuditTab() {
       setPlatformName(res.data.settings.platformName || "FarmGate Connect");
       setDefaultCurrency(res.data.settings.defaultCurrency || "INR");
       setCancellationWindowHours(res.data.settings.cancellationWindowHours || 24);
+      setMaintenanceMode(Boolean(res.data.settings.maintenanceMode));
       setAnnouncementBanner(res.data.settings.announcementBanner || "");
       setLogs(res.data.auditLogs);
     }
@@ -217,14 +250,25 @@ export function AdminSettingsAuditTab() {
 
   async function saveSettings(e: FormEvent) {
     e.preventDefault();
+    setMsg("");
+    setError("");
     const res = await fetch("/api/admin/settings", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ platformName, defaultCurrency, cancellationWindowHours, announcementBanner }),
+      body: JSON.stringify({
+        platformName,
+        defaultCurrency,
+        cancellationWindowHours,
+        maintenanceMode,
+        announcementBanner,
+      }),
     });
-    if (res.ok) {
+    const data = await res.json();
+    if (res.ok && data.ok) {
       setMsg("System settings saved and logged.");
       load();
+    } else {
+      setError(data.error || "Failed to save settings.");
     }
   }
 
@@ -235,12 +279,34 @@ export function AdminSettingsAuditTab() {
           <Settings className="h-4 w-4 text-[#183C36]" /> Platform Settings
         </h3>
         {msg && <div className="rounded-lg bg-[#F4F0E7] p-2 text-xs text-[#183C36]">{msg}</div>}
-        <input type="text" value={platformName} onChange={(e) => setPlatformName(e.target.value)} placeholder="Platform Name" className="w-full rounded-lg border border-[#E4E0D7] px-3 py-2 text-sm" />
-        <div className="grid grid-cols-2 gap-3">
-          <input type="text" value={defaultCurrency} onChange={(e) => setDefaultCurrency(e.target.value)} placeholder="Currency" className="rounded-lg border border-[#E4E0D7] px-3 py-2 text-sm" />
-          <input type="number" min={1} value={cancellationWindowHours} onChange={(e) => setCancellationWindowHours(Number(e.target.value))} placeholder="Cancel Window (hrs)" className="rounded-lg border border-[#E4E0D7] px-3 py-2 text-sm" />
+        {error && <div className="rounded-lg bg-red-50 p-2 text-xs text-red-700">{error}</div>}
+        <div>
+          <label className="mb-1 block text-xs font-medium text-[#777F79]">Platform Name</label>
+          <input type="text" value={platformName} onChange={(e) => setPlatformName(e.target.value)} placeholder="Platform Name" className="w-full rounded-lg border border-[#E4E0D7] px-3 py-2 text-sm" />
         </div>
-        <input type="text" value={announcementBanner} onChange={(e) => setAnnouncementBanner(e.target.value)} placeholder="Marketplace announcement banner..." className="w-full rounded-lg border border-[#E4E0D7] px-3 py-2 text-sm" />
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className="mb-1 block text-xs font-medium text-[#777F79]">Default Currency</label>
+            <input type="text" value={defaultCurrency} onChange={(e) => setDefaultCurrency(e.target.value)} placeholder="Currency" className="w-full rounded-lg border border-[#E4E0D7] px-3 py-2 text-sm" />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-medium text-[#777F79]">Cancel Window (Hours)</label>
+            <input type="number" min={1} value={cancellationWindowHours} onChange={(e) => setCancellationWindowHours(Number(e.target.value))} placeholder="Cancel Window (hrs)" className="w-full rounded-lg border border-[#E4E0D7] px-3 py-2 text-sm" />
+          </div>
+        </div>
+        <div>
+          <label className="mb-1 block text-xs font-medium text-[#777F79]">Announcement Banner</label>
+          <input type="text" value={announcementBanner} onChange={(e) => setAnnouncementBanner(e.target.value)} placeholder="Marketplace announcement banner..." className="w-full rounded-lg border border-[#E4E0D7] px-3 py-2 text-sm" />
+        </div>
+        <label className="flex items-center gap-2 text-xs font-medium text-[#242B28]">
+          <input
+            type="checkbox"
+            checked={maintenanceMode}
+            onChange={(e) => setMaintenanceMode(e.target.checked)}
+            className="h-4 w-4 rounded border-[#E4E0D7] accent-[#183C36]"
+          />
+          Enable Maintenance Mode
+        </label>
         <button type="submit" className="rounded-lg bg-[#183C36] px-4 py-2 text-xs font-semibold text-white">Save Settings</button>
       </form>
 
@@ -253,7 +319,12 @@ export function AdminSettingsAuditTab() {
                 <span>{l.action} ({l.entityType})</span>
                 <span className="text-[#777F79]">{new Date(l.createdAt).toLocaleString()}</span>
               </div>
-              <div className="text-[#777F79]">{l.description}</div>
+              {(l.entityIdentifier || l.description || l.actorEmail) && (
+                <div className="mt-0.5 text-[#777F79]">
+                  {l.entityIdentifier || l.description}
+                  {l.actorEmail ? ` • ${l.actorEmail}` : ""}
+                </div>
+              )}
             </div>
           ))}
         </div>

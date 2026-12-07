@@ -810,9 +810,33 @@ function ListingsTab() {
   );
 }
 
+interface BulkRequestForFarmer {
+  _id: string;
+  productDescription?: string;
+  title?: string;
+  requiredQuantity: number;
+  requiredUnit?: string;
+  targetPricePerUnit?: number;
+  district?: string;
+  status: string;
+  buyerId?: { name: string };
+  categoryId?: { name: string };
+}
+
+interface FarmerQuoteItem {
+  _id: string;
+  bulkRequestId: string;
+  unitPrice: number;
+  quotedQuantity: number;
+  status: string;
+}
+
 // =========================================================== REQUESTS TAB ==
 function RequestsTab() {
   const [requests, setRequests] = useState<IncomingRequest[]>([]);
+  const [bulkRequests, setBulkRequests] = useState<BulkRequestForFarmer[]>([]);
+  const [myQuotes, setMyQuotes] = useState<FarmerQuoteItem[]>([]);
+  const [quotePrices, setQuotePrices] = useState<Record<string, number>>({});
   const [statusFilter, setStatusFilter] = useState<"all" | "pending" | "accepted" | "rejected">("all");
   const [feedback, setFeedback] = useState<{ type: "success" | "error"; msg: string } | null>(null);
   const [loading, setLoading] = useState(true);
@@ -820,12 +844,41 @@ function RequestsTab() {
   const loadRequests = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetch("/api/requests").then((r) => r.json());
-      if (res.ok) setRequests(res.data ?? []);
+      const [reqRes, bulkRes] = await Promise.all([
+        fetch("/api/requests").then((r) => r.json()),
+        fetch("/api/buyer/bulk-requests").then((r) => r.json()),
+      ]);
+      if (reqRes.ok) setRequests(reqRes.data ?? []);
+      if (bulkRes.ok) {
+        setBulkRequests(bulkRes.data?.bulkRequests ?? []);
+        setMyQuotes(bulkRes.data?.quotes ?? []);
+      }
     } finally {
       setLoading(false);
     }
   }, []);
+
+  async function submitBulkQuote(b: BulkRequestForFarmer) {
+    setFeedback(null);
+    const price = quotePrices[b._id] ?? b.targetPricePerUnit ?? 10;
+    const res = await fetch("/api/buyer/bulk-requests", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        bulkRequestId: b._id,
+        offeredPricePerUnit: price,
+        offeredQuantity: b.requiredQuantity,
+        notes: `Farm-gate quote for ${b.productDescription || b.title}`,
+      }),
+    });
+    const json = await res.json();
+    if (!res.ok || !json.ok) {
+      setFeedback({ type: "error", msg: json.error || "Could not submit quotation" });
+      return;
+    }
+    setFeedback({ type: "success", msg: "Bulk quotation sent to buyer!" });
+    loadRequests();
+  }
 
   useEffect(() => {
     loadRequests();
@@ -958,6 +1011,81 @@ function RequestsTab() {
           </div>
         ))
       )}
+
+      {/* Open Buyer Bulk Requests */}
+      <div className="mt-6 space-y-3 border-t border-[#E4E0D7] pt-6">
+        <div>
+          <h3 className="text-base font-bold text-[#242B28]">
+            Open Buyer Bulk Requests ({bulkRequests.length})
+          </h3>
+          <p className="text-xs text-[#777F79]">
+            Wholesale &amp; bulk tenders posted by buyers. Submit your quotation price per unit.
+          </p>
+        </div>
+
+        {bulkRequests.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-[#E4E0D7] bg-white py-8 text-center text-xs text-[#777F79]">
+            No open bulk purchase requests right now.
+          </div>
+        ) : (
+          bulkRequests.map((b) => {
+            const unit = b.requiredUnit || "kg";
+            const existingQuote = myQuotes.find(
+              (q) => q.bulkRequestId === b._id || String(q.bulkRequestId) === b._id
+            );
+            return (
+              <div
+                key={b._id}
+                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E4E0D7] bg-white p-4 shadow-sm"
+              >
+                <div className="space-y-1">
+                  <div className="font-bold text-[#242B28]">
+                    {b.productDescription || b.title} — {b.requiredQuantity} {unit}
+                  </div>
+                  <div className="text-xs text-[#777F79]">
+                    Buyer: <strong>{b.buyerId?.name || "Buyer"}</strong>
+                    {b.categoryId?.name ? ` • ${b.categoryId.name}` : ""}
+                    {b.district ? ` • ${b.district}` : ""} • Target: ₹{b.targetPricePerUnit ?? 0}/{unit}
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="rounded-full bg-[#F4F0E7] px-2.5 py-1 text-xs font-semibold capitalize text-[#183C36]">
+                    {b.status.replace(/_/g, " ")}
+                  </span>
+                  {existingQuote ? (
+                    <span className="rounded-lg border border-[#3D956C]/30 bg-[#3D956C]/10 px-3 py-1.5 text-xs font-semibold text-[#183C36]">
+                      Quoted ₹{existingQuote.unitPrice}/{unit} ({existingQuote.status})
+                    </span>
+                  ) : (
+                    <>
+                      <input
+                        type="number"
+                        min={1}
+                        value={quotePrices[b._id] ?? b.targetPricePerUnit ?? 10}
+                        onChange={(e) =>
+                          setQuotePrices((prev) => ({
+                            ...prev,
+                            [b._id]: Number(e.target.value),
+                          }))
+                        }
+                        className="w-20 rounded-lg border border-[#E4E0D7] px-2 py-1.5 text-xs"
+                        aria-label="Quote price per unit"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => submitBulkQuote(b)}
+                        className="rounded-lg bg-[#E18B48] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#c97b3e]"
+                      >
+                        Send Quote
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
+            );
+          })
+        )}
+      </div>
     </div>
   );
 }

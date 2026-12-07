@@ -57,4 +57,6 @@ const systemSettingsSchema = new Schema<ISystemSettings>(
 systemSettingsSchema.index({ key: 1, category: 1 });
 systemSettingsSchema.index({ category: 1, createdAt: -1 });
 
-export const SystemSettings = mongoose.model<ISystemSettings>('SystemSettings', systemSettingsSchema);
+export const SystemSettings =
+  mongoose.models.SystemSettings ||
+  mongoose.model<ISystemSettings>('SystemSettings', systemSettingsSchema);

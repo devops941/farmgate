@@ -46,6 +46,17 @@ export function handleApiError(error: unknown) {
   if (error instanceof Error && error.name === "CastError") {
     return fail("Invalid identifier format", 400);
   }
+  if (
+    error instanceof Error &&
+    (error.name === "MongooseServerSelectionError" ||
+      error.name === "MongoNetworkError" ||
+      error.name === "MongoServerSelectionError")
+  ) {
+    return fail(
+      "Database connection failed. Please check your MongoDB Atlas IP whitelist or MONGODB_URI.",
+      503
+    );
+  }
 
   console.error("[API Error]", error);
   return fail("Internal server error", 500);

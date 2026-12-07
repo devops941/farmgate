@@ -3,6 +3,8 @@ import { z } from "zod";
 import mongoose from "mongoose";
 import { connectDB } from "@/lib/db";
 import { Wishlist } from "@/models/Wishlist";
+import "@/models/ProduceListing";
+import "@/models/User";
 import { requireRole } from "@/lib/rbac";
 import { handleApiError, ok } from "@/lib/api-response";
 
@@ -22,7 +24,8 @@ export async function GET() {
       })
       .lean();
 
-    return ok(doc?.items ?? []);
+    const items = (doc as unknown as { items?: unknown[] } | null)?.items ?? [];
+    return ok(items);
   } catch (error) {
     return handleApiError(error);
   }
@@ -49,7 +52,11 @@ export async function POST(req: NextRequest) {
           },
         ],
       });
-    } else if (!doc.items.some((i) => i.listingId.toString() === listingId)) {
+    } else if (
+      !doc.items.some(
+        (i: { listingId: mongoose.Types.ObjectId }) => i.listingId.toString() === listingId
+      )
+    ) {
       doc.items.push({
         listingId: lid,
         addedAt: new Date(),
@@ -79,7 +86,8 @@ export async function DELETE(req: NextRequest) {
       { new: true }
     );
 
-    return ok(doc?.items ?? []);
+    const items = (doc as unknown as { items?: unknown[] } | null)?.items ?? [];
+    return ok(items);
   } catch (error) {
     return handleApiError(error);
   }

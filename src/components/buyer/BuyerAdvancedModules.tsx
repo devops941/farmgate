@@ -411,14 +411,31 @@ export function BuyerWishlistCartTab() {
   );
 }
 
+interface BuyerQuotationItem {
+  _id: string;
+  bulkRequestId: string;
+  farmerId?: { name: string; farmName?: string; phone?: string };
+  quotedQuantity: number;
+  quotedUnit: string;
+  unitPrice: number;
+  totalPrice: number;
+  deliveryTerms?: string;
+  additionalNotes?: string;
+  status: string;
+  createdAt?: string;
+}
+
 export function BuyerBulkTab() {
   const [categories, setCategories] = useState<{ _id: string; name: string }[]>([]);
-  const [bulkRequests, setBulkRequests] = useState<{ _id: string; title: string; requiredQuantity: number; sellingUnit: string; targetPricePerUnit: number; status: string }[]>([]);
+  const [bulkRequests, setBulkRequests] = useState<{ _id: string; productDescription?: string; title?: string; requiredQuantity: number; requiredUnit?: string; sellingUnit?: string; targetPricePerUnit?: number; district?: string; status: string }[]>([]);
+  const [quotes, setQuotes] = useState<BuyerQuotationItem[]>([]);
   const [title, setTitle] = useState("");
   const [categoryId, setCategoryId] = useState("");
   const [requiredQuantity, setRequiredQuantity] = useState(200);
   const [targetPricePerUnit, setTargetPricePerUnit] = useState(28);
-  const [preferredDistrict, setPreferredDistrict] = useState("Coimbatore");
+  const [preferredDistrict] = useState("Coimbatore");
+  const [error, setError] = useState("");
+  const [actionMsg, setActionMsg] = useState("");
 
   const load = useCallback(async () => {
     const [cRes, bRes] = await Promise.all([
@@ -429,7 +446,10 @@ export function BuyerBulkTab() {
       setCategories(cRes.data);
       if (cRes.data[0] && !categoryId) setCategoryId(cRes.data[0]._id);
     }
-    if (bRes.ok) setBulkRequests(bRes.data.bulkRequests);
+    if (bRes.ok) {
+      setBulkRequests(bRes.data.bulkRequests ?? []);
+      setQuotes(bRes.data.quotes ?? []);
+    }
   }, [categoryId]);
 
   useEffect(() => {
@@ -438,6 +458,7 @@ export function BuyerBulkTab() {
 
   async function createBulk(e: FormEvent) {
     e.preventDefault();
+    setError("");
     const res = await fetch("/api/buyer/bulk-requests", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -451,14 +472,44 @@ export function BuyerBulkTab() {
         preferredDistrict,
       }),
     });
-    if (res.ok) {
+    const json = await res.json();
+    if (res.ok && json.ok) {
       setTitle("");
       load();
+    } else {
+      setError(json.error || "Failed to post bulk request.");
+    }
+  }
+
+  async function respondToQuote(quotationId: string, action: "accept" | "reject") {
+    setError("");
+    setActionMsg("");
+    const res = await fetch("/api/buyer/bulk-requests", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ quotationId, action }),
+    });
+    const json = await res.json();
+    if (res.ok && json.ok) {
+      setActionMsg(action === "accept" ? "Quotation accepted and bulk order completed!" : "Quotation rejected.");
+      load();
+    } else {
+      setError(json.error || "Could not update quotation.");
     }
   }
 
   return (
     <div className="space-y-6">
+      {error && (
+        <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-700">
+          {error}
+        </div>
+      )}
+      {actionMsg && (
+        <div className="rounded-lg border border-[#3D956C]/30 bg-[#3D956C]/10 p-3 text-xs text-[#183C36]">
+          {actionMsg}
+        </div>
+      )}
       <form onSubmit={createBulk} className="grid grid-cols-1 gap-3 rounded-xl border border-[#E4E0D7] bg-white p-4 sm:grid-cols-5">
         <input type="text" required placeholder="Bulk Requirement Title" value={title} onChange={(e) => setTitle(e.target.value)} className="rounded-lg border border-[#E4E0D7] px-3 py-2 text-sm" />
         <select value={categoryId || categories[0]?._id || ""} onChange={(e) => setCategoryId(e.target.value)} className="rounded-lg border border-[#E4E0D7] px-3 py-2 text-sm">
@@ -469,29 +520,101 @@ export function BuyerBulkTab() {
         <button type="submit" className="rounded-lg bg-[#183C36] px-4 py-2 text-sm font-semibold text-white">Post Bulk Request</button>
       </form>
 
-      <div className="space-y-2">
-        {bulkRequests.map((b) => (
-          <div key={b._id} className="flex justify-between rounded-xl border border-[#E4E0D7] bg-white p-4 text-xs">
-            <div>
-              <div className="font-bold text-[#242B28]">{b.title}</div>
-              <div className="text-[#777F79]">{b.requiredQuantity} {b.sellingUnit} • Target ₹{b.targetPricePerUnit}/{b.sellingUnit}</div>
+      <div className="space-y-3">
+        {bulkRequests.map((b) => {
+          const unit = b.requiredUnit || b.sellingUnit || "kg";
+          const reqQuotes = quotes.filter(
+            (q) => q.bulkRequestId === b._id || String(q.bulkRequestId) === b._id
+          );
+          return (
+            <div key={b._id} className="space-y-3 rounded-xl border border-[#E4E0D7] bg-white p-4 text-xs shadow-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <div className="text-sm font-bold text-[#242B28]">{b.productDescription || b.title}</div>
+                  <div className="text-[#777F79]">
+                    {b.requiredQuantity} {unit} • Target ₹{b.targetPricePerUnit ?? 0}/{unit}
+                    {b.district ? ` • ${b.district}` : ""}
+                  </div>
+                </div>
+                <span className="rounded-full bg-[#F4F0E7] px-3 py-1 font-semibold capitalize text-[#183C36]">
+                  {b.status.replace(/_/g, " ")}
+                </span>
+              </div>
+
+              {reqQuotes.length > 0 ? (
+                <div className="space-y-2 border-t border-[#E4E0D7] pt-3">
+                  <div className="text-[11px] font-semibold uppercase tracking-wide text-[#777F79]">
+                    Received Quotations ({reqQuotes.length})
+                  </div>
+                  {reqQuotes.map((q) => (
+                    <div
+                      key={q._id}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#E4E0D7] bg-[#F4F0E7]/60 p-3"
+                    >
+                      <div className="space-y-0.5">
+                        <div className="font-semibold text-[#242B28]">
+                          {q.farmerId?.farmName || q.farmerId?.name || "Farmer"}{" "}
+                          {q.farmerId?.phone ? `(${q.farmerId.phone})` : ""}
+                        </div>
+                        <div className="text-[#777F79]">
+                          Quoted: <strong className="text-[#183C36]">₹{q.unitPrice}/{q.quotedUnit}</strong> × {q.quotedQuantity} {q.quotedUnit} ={" "}
+                          <strong className="text-[#242B28]">₹{q.totalPrice}</strong>
+                        </div>
+                        {(q.deliveryTerms || q.additionalNotes) && (
+                          <div className="text-[11px] text-[#777F79]">
+                            {q.deliveryTerms || q.additionalNotes}
+                          </div>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <span className="rounded-full bg-white px-2.5 py-0.5 font-semibold capitalize text-[#777F79]">
+                          {q.status}
+                        </span>
+                        {(q.status === "sent" || q.status === "viewed") && b.status !== "completed" && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => respondToQuote(q._id, "accept")}
+                              className="rounded-lg bg-[#183C36] px-3 py-1 font-semibold text-white hover:bg-[#122e29]"
+                            >
+                              Accept Quote
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => respondToQuote(q._id, "reject")}
+                              className="rounded-lg border border-red-200 bg-white px-3 py-1 font-semibold text-red-600 hover:bg-red-50"
+                            >
+                              Reject
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="border-t border-[#E4E0D7] pt-2 text-[11px] text-[#777F79]">
+                  No farmer quotations received yet.
+                </div>
+              )}
             </div>
-            <span className="rounded-full bg-[#F4F0E7] px-3 py-1 font-semibold capitalize">{b.status}</span>
-          </div>
-        ))}
+          );
+        })}
       </div>
     </div>
   );
 }
 
 export function BuyerPaymentsReviewsTab({ orders }: { orders: { _id: string; orderNumber: string; status: string; totalAmount: number }[] }) {
-  const [payments, setPayments] = useState<{ _id: string; paymentMethod: string; amount: number; status: string; orderId?: { _id: string; orderNumber: string } }[]>([]);
-  const [selectedOrderId, setSelectedOrderId] = useState(orders[0]?._id || "");
+  const [payments, setPayments] = useState<{ _id: string; paymentMethod: string; amount: number; paymentStatus?: string; status?: string; referenceNumber?: string; orderId?: { _id: string; orderNumber: string } }[]>([]);
+  const [selectedOrderId, setSelectedOrderId] = useState("");
+  const [reviewOrderId, setReviewOrderId] = useState(orders[0]?._id || "");
   const [paymentMethod, setPaymentMethod] = useState("cash_on_pickup");
   const [referenceNumber, setReferenceNumber] = useState("");
   const [rating, setRating] = useState(5);
   const [comment, setComment] = useState("");
   const [msg, setMsg] = useState("");
+  const [error, setError] = useState("");
 
   const load = useCallback(async () => {
     const res = await fetch("/api/buyer/payments").then((r) => r.json());
@@ -502,52 +625,108 @@ export function BuyerPaymentsReviewsTab({ orders }: { orders: { _id: string; ord
     load();
   }, [load]);
 
+  const paidOrderIds = new Set(
+    payments
+      .filter((p) => {
+        const s = p.paymentStatus ?? p.status;
+        return s === "submitted" || s === "verified" || s === "confirmed";
+      })
+      .map((p) => p.orderId?._id)
+      .filter(Boolean)
+  );
+
+  const unpaidOrders = orders.filter(
+    (o) => o.status !== "cancelled" && !paidOrderIds.has(o._id)
+  );
+
+  const activePaymentOrderId =
+    unpaidOrders.some((o) => o._id === selectedOrderId)
+      ? selectedOrderId
+      : unpaidOrders[0]?._id || "";
+
   async function submitPayment(e: FormEvent) {
     e.preventDefault();
+    setMsg("");
+    setError("");
+    if (!activePaymentOrderId) {
+      setError("All eligible orders already have payment submitted or verified.");
+      return;
+    }
     const res = await fetch("/api/buyer/payments", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ orderId: selectedOrderId || orders[0]?._id, paymentMethod, referenceNumber }),
+      body: JSON.stringify({ orderId: activePaymentOrderId, paymentMethod, referenceNumber }),
     });
     const json = await res.json();
-    setMsg(json.ok ? "Manual payment record submitted." : json.error);
-    if (json.ok) load();
+    if (json.ok) {
+      setMsg("Payment recorded! Status is now Submitted.");
+      setReferenceNumber("");
+      load();
+    } else {
+      setError(json.error || "Could not submit payment.");
+    }
   }
 
   async function submitReview(e: FormEvent) {
     e.preventDefault();
+    setMsg("");
+    setError("");
     const res = await fetch("/api/reviews", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ orderId: selectedOrderId || orders[0]?._id, rating, comment }),
+      body: JSON.stringify({ orderId: reviewOrderId || orders[0]?._id, rating, comment }),
     });
     const json = await res.json();
-    setMsg(json.ok ? "Verified purchase review submitted!" : json.error);
-    if (json.ok) setComment("");
+    if (json.ok) {
+      setMsg("Verified purchase review submitted!");
+      setComment("");
+    } else {
+      setError(json.error || "Could not submit review.");
+    }
+  }
+
+  function paymentBadgeClass(status: string) {
+    if (status === "verified") return "bg-[#3D956C]/15 text-[#183C36]";
+    if (status === "submitted") return "bg-amber-100 text-amber-800";
+    if (status === "rejected") return "bg-red-100 text-red-700";
+    if (status === "refunded") return "bg-slate-200 text-slate-700";
+    return "bg-[#F4F0E7] text-[#777F79]";
   }
 
   return (
     <div className="space-y-6">
-      {msg && <div className="rounded-lg bg-[#F4F0E7] p-3 text-xs text-[#183C36]">{msg}</div>}
+      {msg && <div className="rounded-lg border border-[#3D956C]/30 bg-[#3D956C]/10 p-3 text-xs font-medium text-[#183C36]">{msg}</div>}
+      {error && <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-xs font-medium text-red-700">{error}</div>}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <form onSubmit={submitPayment} className="space-y-3 rounded-xl border border-[#E4E0D7] bg-white p-4">
           <h3 className="text-sm font-bold text-[#242B28]">Record Manual / Cash-on-Pickup Payment</h3>
-          <select value={selectedOrderId || orders[0]?._id || ""} onChange={(e) => setSelectedOrderId(e.target.value)} className="w-full rounded-lg border border-[#E4E0D7] px-3 py-2 text-xs">
-            {orders.map((o) => <option key={o._id} value={o._id}>{o.orderNumber} (₹{o.totalAmount})</option>)}
-          </select>
-          <select value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value)} className="w-full rounded-lg border border-[#E4E0D7] px-3 py-2 text-xs">
-            <option value="cash_on_pickup">Cash on Pickup</option>
-            <option value="upi_manual">Manual UPI Reference</option>
-            <option value="bank_transfer">Bank Transfer Reference</option>
-          </select>
-          <input type="text" placeholder="Reference / Receipt # (optional)" value={referenceNumber} onChange={(e) => setReferenceNumber(e.target.value)} className="w-full rounded-lg border border-[#E4E0D7] px-3 py-2 text-xs" />
-          <button type="submit" className="rounded-lg bg-[#183C36] px-4 py-2 text-xs font-semibold text-white">Submit Payment Record</button>
+          {unpaidOrders.length === 0 ? (
+            <div className="rounded-lg border border-[#3D956C]/30 bg-[#F4F0E7] p-3 text-xs font-medium text-[#183C36]">
+              All your active orders already have payment submitted or verified.
+            </div>
+          ) : (
+            <>
+              <select value={activePaymentOrderId} onChange={(e) => setSelectedOrderId(e.target.value)} className="w-full rounded-lg border border-[#E4E0D7] px-3 py-2 text-xs">
+                {unpaidOrders.map((o) => <option key={o._id} value={o._id}>{o.orderNumber} (₹{o.totalAmount})</option>)}
+              </select>
+              <select value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value)} className="w-full rounded-lg border border-[#E4E0D7] px-3 py-2 text-xs">
+                <option value="cash_on_pickup">Cash on Pickup</option>
+                <option value="upi">Manual UPI Reference</option>
+                <option value="bank_transfer">Bank Transfer Reference</option>
+              </select>
+              <input type="text" placeholder="Reference / Receipt # (optional)" value={referenceNumber} onChange={(e) => setReferenceNumber(e.target.value)} className="w-full rounded-lg border border-[#E4E0D7] px-3 py-2 text-xs" />
+              <button type="submit" className="rounded-lg bg-[#183C36] px-4 py-2 text-xs font-semibold text-white">Submit Payment Record</button>
+            </>
+          )}
         </form>
 
         <form onSubmit={submitReview} className="space-y-3 rounded-xl border border-[#E4E0D7] bg-white p-4">
           <h3 className="flex items-center gap-1.5 text-sm font-bold text-[#242B28]">
             <Star className="h-4 w-4 text-amber-500" /> Verified Purchase Review
           </h3>
+          <select value={reviewOrderId || orders[0]?._id || ""} onChange={(e) => setReviewOrderId(e.target.value)} className="w-full rounded-lg border border-[#E4E0D7] px-3 py-2 text-xs">
+            {orders.map((o) => <option key={o._id} value={o._id}>{o.orderNumber} (₹{o.totalAmount})</option>)}
+          </select>
           <select value={rating} onChange={(e) => setRating(Number(e.target.value))} className="w-full rounded-lg border border-[#E4E0D7] px-3 py-2 text-xs">
             {[5, 4, 3, 2, 1].map((n) => <option key={n} value={n}>{n} Stars</option>)}
           </select>
@@ -557,19 +736,27 @@ export function BuyerPaymentsReviewsTab({ orders }: { orders: { _id: string; ord
       </div>
 
       <div className="space-y-2">
-        {payments.map((p) => (
-          <div key={p._id} className="flex items-center justify-between rounded-xl border border-[#E4E0D7] bg-white p-3 text-xs">
-            <span><strong>{p.orderId?.orderNumber}</strong> • {p.paymentMethod} • ₹{p.amount}</span>
-            <div className="flex items-center gap-2">
-              <span className="rounded-full bg-[#F4F0E7] px-2.5 py-0.5 capitalize">{p.status}</span>
-              {(p.status === "verified" || p.status === "confirmed") && p.orderId?._id && (
-                <a href={`/api/buyer/payments?receiptOrderId=${p.orderId._id}`} className="inline-flex items-center gap-1 text-[#183C36] font-semibold">
-                  <FileText className="h-3.5 w-3.5" /> Receipt PDF
-                </a>
-              )}
+        {payments.map((p) => {
+          const pStatus = p.paymentStatus ?? p.status ?? "pending";
+          return (
+            <div key={p._id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E4E0D7] bg-white p-3 text-xs">
+              <span>
+                <strong>{p.orderId?.orderNumber}</strong> • {p.paymentMethod.replace(/_/g, " ")} • ₹{p.amount}
+                {p.referenceNumber ? ` • Ref: ${p.referenceNumber}` : ""}
+              </span>
+              <div className="flex items-center gap-2">
+                <span className={`rounded-full px-2.5 py-0.5 font-semibold capitalize ${paymentBadgeClass(pStatus)}`}>
+                  {pStatus === "verified" ? "Paid (Verified)" : pStatus === "submitted" ? "Payment Submitted" : pStatus}
+                </span>
+                {(pStatus === "verified" || pStatus === "confirmed") && p.orderId?._id && (
+                  <a href={`/api/buyer/payments?receiptOrderId=${p.orderId._id}`} className="inline-flex items-center gap-1 font-semibold text-[#183C36] hover:underline">
+                    <FileText className="h-3.5 w-3.5" /> Receipt PDF
+                  </a>
+                )}
+              </div>
             </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
     </div>
   );

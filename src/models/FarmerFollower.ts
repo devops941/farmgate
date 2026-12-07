@@ -45,7 +45,6 @@ const farmerFollowerSchema = new Schema<IFarmerFollower>(
 // Compound unique index on [buyerId, farmerId]
 farmerFollowerSchema.index({ buyerId: 1, farmerId: 1 }, { unique: true });
 
-export const FarmerFollower = mongoose.model<IFarmerFollower>(
-  'FarmerFollower',
-  farmerFollowerSchema
-);
+export const FarmerFollower =
+  mongoose.models.FarmerFollower ||
+  mongoose.model<IFarmerFollower>('FarmerFollower', farmerFollowerSchema);

@@ -1,5 +1,7 @@
 import { connectDB } from "@/lib/db";
 import { Order } from "@/models/Order";
+import "@/models/ProduceListing";
+import "@/models/User";
 import { requireAuth } from "@/lib/rbac";
 import { handleApiError, ok } from "@/lib/api-response";
 

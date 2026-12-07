@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useCallback, FormEvent, Suspense } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
+import { useSession } from "next-auth/react";
 import {
   Flag,
   Users,
@@ -11,6 +12,12 @@ import {
   Search,
   EyeOff,
   RotateCcw,
+  AlertTriangle,
+  ShieldCheck,
+  IndianRupee,
+  AlertCircle,
+  Tag,
+  ArrowRight,
 } from "lucide-react";
 import { AnalyticsPanel } from "@/components/reports/AnalyticsPanel";
 import { StatusTimeline, HistoryEntry } from "@/components/orders/StatusTimeline";
@@ -74,6 +81,34 @@ interface AdminOrderItem {
   statusHistory: HistoryEntry[];
 }
 
+interface VerificationOverviewItem {
+  _id: string;
+  status: string;
+  farmerId?: { name: string; email: string };
+  farmId?: { farmName?: string; district?: string };
+}
+
+interface DisputeOverviewItem {
+  _id: string;
+  disputeNumber: string;
+  disputeType?: string;
+  status: string;
+  orderId?: { orderNumber: string };
+}
+
+interface TicketOverviewItem {
+  _id: string;
+  ticketNumber: string;
+  subject: string;
+  status: string;
+}
+
+interface FinanceOverviewSummary {
+  grossMarketplaceSales: number;
+  verifiedTotal: number;
+  pendingPaymentsCount: number;
+}
+
 type AdminTab =
   | "overview"
   | "users"
@@ -91,6 +126,7 @@ type AdminTab =
 function AdminDashboardInner() {
   const searchParams = useSearchParams();
   const router = useRouter();
+  const { data: session } = useSession();
   const tabParam = (searchParams.get("tab") as AdminTab) || "overview";
 
   const [flags, setFlags] = useState<FlagItem[]>([]);
@@ -98,8 +134,13 @@ function AdminDashboardInner() {
   const [categories, setCategories] = useState<CategoryItem[]>([]);
   const [listings, setListings] = useState<AdminListingItem[]>([]);
   const [orders, setOrders] = useState<AdminOrderItem[]>([]);
+  const [verifications, setVerifications] = useState<VerificationOverviewItem[]>([]);
+  const [disputes, setDisputes] = useState<DisputeOverviewItem[]>([]);
+  const [tickets, setTickets] = useState<TicketOverviewItem[]>([]);
+  const [financeSummary, setFinanceSummary] = useState<FinanceOverviewSummary | null>(null);
   const [newCategory, setNewCategory] = useState("");
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
 
   const [userSearch, setUserSearch] = useState("");
   const [userRoleFilter, setUserRoleFilter] = useState("all");
@@ -109,19 +150,44 @@ function AdminDashboardInner() {
 
   const loadAdmin = useCallback(async () => {
     setLoading(true);
-    const [fRes, uRes, cRes, lRes, oRes] = await Promise.all([
-      fetch("/api/admin/flags").then((r) => r.json()),
-      fetch("/api/admin/users").then((r) => r.json()),
-      fetch("/api/categories?all=true").then((r) => r.json()),
-      fetch("/api/admin/listings").then((r) => r.json()),
-      fetch("/api/orders").then((r) => r.json()),
-    ]);
-    if (fRes.ok) setFlags(fRes.data);
-    if (uRes.ok) setUsers(uRes.data);
-    if (cRes.ok) setCategories(cRes.data);
-    if (lRes.ok) setListings(lRes.data);
-    if (oRes.ok) setOrders(oRes.data);
-    setLoading(false);
+    setLoadError("");
+    try {
+      const [fRes, uRes, cRes, lRes, oRes, vRes, dRes, finRes] = await Promise.all([
+        fetch("/api/admin/flags").then((r) => r.json()),
+        fetch("/api/admin/users").then((r) => r.json()),
+        fetch("/api/categories?all=true").then((r) => r.json()),
+        fetch("/api/admin/listings").then((r) => r.json()),
+        fetch("/api/orders").then((r) => r.json()),
+        fetch("/api/admin/verifications").then((r) => r.json()),
+        fetch("/api/admin/disputes").then((r) => r.json()),
+        fetch("/api/admin/finance").then((r) => r.json()),
+      ]);
+      if (fRes.ok) setFlags(fRes.data);
+      if (uRes.ok) setUsers(uRes.data);
+      if (cRes.ok) setCategories(cRes.data);
+      if (lRes.ok) setListings(lRes.data);
+      if (oRes.ok) setOrders(oRes.data);
+      if (vRes.ok) setVerifications(vRes.data);
+      if (dRes.ok) {
+        setDisputes(dRes.data.disputes ?? []);
+        setTickets(dRes.data.tickets ?? []);
+      }
+      if (finRes.ok) setFinanceSummary(finRes.data.summary);
+
+      const failed = [fRes, uRes, cRes, lRes, oRes, vRes, dRes, finRes].find((res) => !res?.ok);
+      if (failed) {
+        setLoadError(
+          failed.error ||
+            "Failed to load administrator data. Please check your database connection."
+        );
+      }
+    } catch {
+      setLoadError(
+        "Unable to reach the server or database. Please verify MongoDB is connected and retry."
+      );
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
   useEffect(() => {
@@ -191,7 +257,7 @@ function AdminDashboardInner() {
   const openFlagsCount = flags.filter((f) => f.resolutionStatus === "open").length;
   const activeListingsCount = listings.filter((l) => l.status === "active").length;
   const collectedValue = orders
-    .filter((o) => o.status === "collected")
+    .filter((o) => o.status === "collected" || o.status === "completed")
     .reduce((sum, o) => sum + o.totalAmount, 0);
 
   const filteredUsers = users.filter((u) => {
@@ -265,6 +331,22 @@ function AdminDashboardInner() {
         </div>
       </div>
 
+      {loadError && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#D65B50]/30 bg-[#D65B50]/10 p-4 text-sm text-[#D65B50]">
+          <div className="flex items-center gap-2">
+            <AlertTriangle className="h-4 w-4 shrink-0" />
+            <span>{loadError}</span>
+          </div>
+          <button
+            type="button"
+            onClick={loadAdmin}
+            className="rounded-lg border border-[#D65B50]/40 bg-white px-3 py-1 text-xs font-semibold text-[#D65B50] hover:bg-[#D65B50]/10"
+          >
+            Retry
+          </button>
+        </div>
+      )}
+
       {loading ? (
         <div className="rounded-xl border border-[#E4E0D7] bg-white p-8 text-center text-sm text-[#777F79]">
           Loading administrator data...
@@ -272,73 +354,292 @@ function AdminDashboardInner() {
       ) : (
         <>
           {tabParam === "overview" && (
-            <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-              <div className="rounded-xl border border-[#E4E0D7] bg-white p-5 shadow-sm">
-                <div className="flex items-center justify-between">
-                  <h2 className="text-base font-bold text-[#242B28]">Recent Produce Listings</h2>
-                  <button
-                    onClick={() => router.push("/dashboard/admin?tab=listings")}
-                    className="text-xs font-semibold text-[#183C36] hover:underline"
-                  >
-                    View all
-                  </button>
-                </div>
-                <div className="mt-4 space-y-3">
-                  {listings.slice(0, 5).map((l) => (
-                    <div
-                      key={l._id}
-                      className="flex items-center justify-between rounded-lg border border-[#E4E0D7] bg-[#F4F0E7] p-3 text-sm"
+            <div className="space-y-6">
+              {/* Operations Action Cards */}
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                <button
+                  type="button"
+                  onClick={() => router.push("/dashboard/admin?tab=verification")}
+                  className="rounded-xl border border-[#E4E0D7] bg-white p-4 text-left shadow-sm transition hover:border-[#183C36]"
+                >
+                  <div className="flex items-center justify-between text-xs font-medium text-[#777F79]">
+                    <span>Farmer Verifications</span>
+                    <ShieldCheck className="h-4 w-4 text-[#183C36]" />
+                  </div>
+                  <div className="mt-2 text-2xl font-bold text-[#242B28]">
+                    {
+                      verifications.filter(
+                        (v) =>
+                          v.status === "pending" ||
+                          v.status === "under_review" ||
+                          v.status === "info_requested"
+                      ).length
+                    }
+                  </div>
+                  <div className="mt-1 flex items-center justify-between text-xs text-[#777F79]">
+                    <span>{verifications.length} total requests</span>
+                    <ArrowRight className="h-3.5 w-3.5 text-[#183C36]" />
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => router.push("/dashboard/admin?tab=disputes")}
+                  className="rounded-xl border border-[#E4E0D7] bg-white p-4 text-left shadow-sm transition hover:border-[#183C36]"
+                >
+                  <div className="flex items-center justify-between text-xs font-medium text-[#777F79]">
+                    <span>Open Disputes &amp; Tickets</span>
+                    <AlertCircle className="h-4 w-4 text-[#D65B50]" />
+                  </div>
+                  <div className="mt-2 text-2xl font-bold text-[#242B28]">
+                    {disputes.filter((d) => d.status === "open" || d.status === "under_review").length +
+                      tickets.filter((t) => t.status !== "resolved" && t.status !== "closed").length}
+                  </div>
+                  <div className="mt-1 flex items-center justify-between text-xs text-[#777F79]">
+                    <span>
+                      {disputes.length} disputes • {tickets.length} tickets
+                    </span>
+                    <ArrowRight className="h-3.5 w-3.5 text-[#183C36]" />
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => router.push("/dashboard/admin?tab=financial")}
+                  className="rounded-xl border border-[#E4E0D7] bg-white p-4 text-left shadow-sm transition hover:border-[#183C36]"
+                >
+                  <div className="flex items-center justify-between text-xs font-medium text-[#777F79]">
+                    <span>Verified Payments</span>
+                    <IndianRupee className="h-4 w-4 text-[#3D956C]" />
+                  </div>
+                  <div className="mt-2 text-2xl font-bold text-[#183C36]">
+                    ₹{(financeSummary?.verifiedTotal ?? 0).toFixed(0)}
+                  </div>
+                  <div className="mt-1 flex items-center justify-between text-xs text-[#777F79]">
+                    <span>{financeSummary?.pendingPaymentsCount ?? 0} pending review</span>
+                    <ArrowRight className="h-3.5 w-3.5 text-[#183C36]" />
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => router.push("/dashboard/admin?tab=users")}
+                  className="rounded-xl border border-[#E4E0D7] bg-white p-4 text-left shadow-sm transition hover:border-[#183C36]"
+                >
+                  <div className="flex items-center justify-between text-xs font-medium text-[#777F79]">
+                    <span>Active Accounts</span>
+                    <Users className="h-4 w-4 text-[#E18B48]" />
+                  </div>
+                  <div className="mt-2 text-2xl font-bold text-[#242B28]">
+                    {users.filter((u) => u.accountStatus === "active").length}
+                  </div>
+                  <div className="mt-1 flex items-center justify-between text-xs text-[#777F79]">
+                    <span>
+                      {users.filter((u) => u.accountStatus !== "active").length} pending/suspended
+                    </span>
+                    <ArrowRight className="h-3.5 w-3.5 text-[#183C36]" />
+                  </div>
+                </button>
+              </div>
+
+              {/* Recent Listings & Orders */}
+              <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+                <div className="rounded-xl border border-[#E4E0D7] bg-white p-5 shadow-sm">
+                  <div className="flex items-center justify-between">
+                    <h2 className="text-base font-bold text-[#242B28]">Recent Produce Listings</h2>
+                    <button
+                      onClick={() => router.push("/dashboard/admin?tab=listings")}
+                      className="text-xs font-semibold text-[#183C36] hover:underline"
                     >
-                      <div>
-                        <div className="font-semibold text-[#242B28]">{l.title}</div>
-                        <div className="text-xs text-[#777F79]">
-                          {l.farmerId?.farmName || l.farmerId?.name} • {l.availableQuantity}{" "}
-                          {l.sellingUnit} @ ₹{l.askingPrice}
+                      View all
+                    </button>
+                  </div>
+                  <div className="mt-4 space-y-3">
+                    {listings.slice(0, 5).map((l) => (
+                      <div
+                        key={l._id}
+                        className="flex items-center justify-between rounded-lg border border-[#E4E0D7] bg-[#F4F0E7] p-3 text-sm"
+                      >
+                        <div>
+                          <div className="font-semibold text-[#242B28]">{l.title}</div>
+                          <div className="text-xs text-[#777F79]">
+                            {l.farmerId?.farmName || l.farmerId?.name} • {l.availableQuantity}{" "}
+                            {l.sellingUnit} @ ₹{l.askingPrice}
+                          </div>
                         </div>
+                        <span className="rounded-full bg-white px-2.5 py-0.5 text-xs font-semibold capitalize text-[#777F79]">
+                          {l.status.replace(/_/g, " ")}
+                        </span>
                       </div>
-                      <span className="rounded-full bg-white px-2.5 py-0.5 text-xs font-semibold capitalize text-[#777F79]">
-                        {l.status.replace(/_/g, " ")}
-                      </span>
-                    </div>
-                  ))}
-                  {listings.length === 0 && (
-                    <p className="text-xs text-[#777F79]">No produce listings published yet.</p>
-                  )}
+                    ))}
+                    {listings.length === 0 && (
+                      <p className="text-xs text-[#777F79]">No produce listings published yet.</p>
+                    )}
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-[#E4E0D7] bg-white p-5 shadow-sm">
+                  <div className="flex items-center justify-between">
+                    <h2 className="text-base font-bold text-[#242B28]">Recent Platform Orders</h2>
+                    <button
+                      onClick={() => router.push("/dashboard/admin?tab=orders")}
+                      className="text-xs font-semibold text-[#183C36] hover:underline"
+                    >
+                      View all
+                    </button>
+                  </div>
+                  <div className="mt-4 space-y-3">
+                    {orders.slice(0, 5).map((o) => (
+                      <div
+                        key={o._id}
+                        className="flex items-center justify-between rounded-lg border border-[#E4E0D7] bg-[#F4F0E7] p-3 text-sm"
+                      >
+                        <div>
+                          <div className="font-semibold text-[#242B28]">
+                            {o.orderNumber} — {o.listingId?.title}
+                          </div>
+                          <div className="text-xs text-[#777F79]">
+                            {o.buyerId?.name} • {o.quantity} {o.sellingUnit} (₹{o.totalAmount})
+                          </div>
+                        </div>
+                        <span className="rounded-full bg-white px-2.5 py-0.5 text-xs font-semibold capitalize text-[#777F79]">
+                          {o.status}
+                        </span>
+                      </div>
+                    ))}
+                    {orders.length === 0 && (
+                      <p className="text-xs text-[#777F79]">No orders placed yet.</p>
+                    )}
+                  </div>
                 </div>
               </div>
 
-              <div className="rounded-xl border border-[#E4E0D7] bg-white p-5 shadow-sm">
-                <div className="flex items-center justify-between">
-                  <h2 className="text-base font-bold text-[#242B28]">Recent Platform Orders</h2>
+              {/* Verifications & Governance Queue */}
+              <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+                <div className="rounded-xl border border-[#E4E0D7] bg-white p-5 shadow-sm">
+                  <div className="flex items-center justify-between">
+                    <h2 className="text-base font-bold text-[#242B28]">Farmer Verification Queue</h2>
+                    <button
+                      onClick={() => router.push("/dashboard/admin?tab=verification")}
+                      className="text-xs font-semibold text-[#183C36] hover:underline"
+                    >
+                      Manage
+                    </button>
+                  </div>
+                  <div className="mt-4 space-y-2.5">
+                    {verifications.slice(0, 4).map((v) => (
+                      <div
+                        key={v._id}
+                        className="flex items-center justify-between rounded-lg border border-[#E4E0D7] bg-[#F4F0E7] p-3 text-xs"
+                      >
+                        <div>
+                          <div className="font-semibold text-[#242B28]">
+                            {v.farmerId?.name || "Farmer"} — {v.farmId?.farmName || "Farm"}
+                          </div>
+                          <div className="text-[#777F79]">
+                            {v.farmerId?.email} {v.farmId?.district ? `• ${v.farmId.district}` : ""}
+                          </div>
+                        </div>
+                        <span className="rounded-full bg-white px-2.5 py-0.5 font-semibold capitalize text-[#777F79]">
+                          {v.status.replace(/_/g, " ")}
+                        </span>
+                      </div>
+                    ))}
+                    {verifications.length === 0 && (
+                      <p className="text-xs text-[#777F79]">No verification requests submitted.</p>
+                    )}
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-[#E4E0D7] bg-white p-5 shadow-sm">
+                  <div className="flex items-center justify-between">
+                    <h2 className="text-base font-bold text-[#242B28]">Disputes &amp; Moderation Flags</h2>
+                    <div className="flex gap-3">
+                      <button
+                        onClick={() => router.push("/dashboard/admin?tab=disputes")}
+                        className="text-xs font-semibold text-[#183C36] hover:underline"
+                      >
+                        Disputes
+                      </button>
+                      <button
+                        onClick={() => router.push("/dashboard/admin?tab=flags")}
+                        className="text-xs font-semibold text-[#E18B48] hover:underline"
+                      >
+                        Flags ({openFlagsCount})
+                      </button>
+                    </div>
+                  </div>
+                  <div className="mt-4 space-y-2.5">
+                    {disputes.slice(0, 2).map((d) => (
+                      <div
+                        key={d._id}
+                        className="flex items-center justify-between rounded-lg border border-[#E4E0D7] bg-[#F4F0E7] p-3 text-xs"
+                      >
+                        <div>
+                          <div className="font-semibold text-[#242B28]">
+                            {d.disputeNumber} ({d.orderId?.orderNumber || "Order"})
+                          </div>
+                          <div className="capitalize text-[#777F79]">
+                            {(d.disputeType || "other").replace(/_/g, " ")}
+                          </div>
+                        </div>
+                        <span className="rounded-full bg-white px-2.5 py-0.5 font-semibold capitalize text-[#777F79]">
+                          {d.status.replace(/_/g, " ")}
+                        </span>
+                      </div>
+                    ))}
+                    {flags.slice(0, 2).map((f) => (
+                      <div
+                        key={f._id}
+                        className="flex items-center justify-between rounded-lg border border-[#E4E0D7] bg-[#F4F0E7] p-3 text-xs"
+                      >
+                        <div>
+                          <div className="font-semibold text-[#242B28]">
+                            Flag: {f.listingId?.title || "Listing"}
+                          </div>
+                          <div className="capitalize text-[#777F79]">
+                            {f.reason.replace(/_/g, " ")}
+                          </div>
+                        </div>
+                        <span className="rounded-full bg-white px-2.5 py-0.5 font-semibold capitalize text-[#777F79]">
+                          {f.resolutionStatus.replace(/_/g, " ")}
+                        </span>
+                      </div>
+                    ))}
+                    {disputes.length === 0 && flags.length === 0 && (
+                      <p className="text-xs text-[#777F79]">No active disputes or flags.</p>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {/* Active Categories Strip */}
+              <div className="rounded-xl border border-[#E4E0D7] bg-white p-4 shadow-sm">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-sm font-bold text-[#242B28]">
+                    <Tag className="h-4 w-4 text-[#183C36]" />
+                    <span>Produce Categories ({categories.length})</span>
+                  </div>
                   <button
-                    onClick={() => router.push("/dashboard/admin?tab=orders")}
+                    onClick={() => router.push("/dashboard/admin?tab=categories")}
                     className="text-xs font-semibold text-[#183C36] hover:underline"
                   >
-                    View all
+                    Manage Categories
                   </button>
                 </div>
-                <div className="mt-4 space-y-3">
-                  {orders.slice(0, 5).map((o) => (
-                    <div
-                      key={o._id}
-                      className="flex items-center justify-between rounded-lg border border-[#E4E0D7] bg-[#F4F0E7] p-3 text-sm"
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {categories.map((c) => (
+                    <span
+                      key={c._id}
+                      className={`rounded-full px-3 py-1 text-xs font-medium ${
+                        c.isActive
+                          ? "bg-[#F4F0E7] text-[#183C36]"
+                          : "bg-slate-100 text-[#777F79] line-through"
+                      }`}
                     >
-                      <div>
-                        <div className="font-semibold text-[#242B28]">
-                          {o.orderNumber} — {o.listingId?.title}
-                        </div>
-                        <div className="text-xs text-[#777F79]">
-                          {o.buyerId?.name} • {o.quantity} {o.sellingUnit} (₹{o.totalAmount})
-                        </div>
-                      </div>
-                      <span className="rounded-full bg-white px-2.5 py-0.5 text-xs font-semibold capitalize text-[#777F79]">
-                        {o.status}
-                      </span>
-                    </div>
+                      {c.name}
+                    </span>
                   ))}
-                  {orders.length === 0 && (
-                    <p className="text-xs text-[#777F79]">No orders placed yet.</p>
-                  )}
                 </div>
               </div>
             </div>
@@ -367,6 +668,7 @@ function AdminDashboardInner() {
                   <option value="paused">Paused</option>
                   <option value="sold_out">Sold Out</option>
                   <option value="flagged_hidden">Flagged Hidden</option>
+                  <option value="archived">Archived</option>
                 </select>
               </div>
 
@@ -384,7 +686,17 @@ function AdminDashboardInner() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
-                      {filteredListings.map((l) => (
+                      {filteredListings.length === 0 ? (
+                        <tr>
+                          <td
+                            colSpan={6}
+                            className="px-4 py-10 text-center text-sm text-[#777F79]"
+                          >
+                            No produce listings match your search or filter.
+                          </td>
+                        </tr>
+                      ) : (
+                        filteredListings.map((l) => (
                         <tr key={l._id} className="hover:bg-[#F4F0E7]">
                           <td className="px-4 py-3">
                             <div className="font-semibold text-[#242B28]">{l.title}</div>
@@ -424,7 +736,8 @@ function AdminDashboardInner() {
                             )}
                           </td>
                         </tr>
-                      ))}
+                      ))
+                      )}
                     </tbody>
                   </table>
                 </div>
@@ -442,8 +755,10 @@ function AdminDashboardInner() {
                 >
                   <option value="all">All Order Statuses</option>
                   <option value="confirmed">Confirmed</option>
+                  <option value="preparing">Preparing</option>
                   <option value="ready">Ready</option>
                   <option value="collected">Collected</option>
+                  <option value="completed">Completed</option>
                   <option value="cancelled">Cancelled</option>
                 </select>
               </div>
@@ -476,7 +791,9 @@ function AdminDashboardInner() {
                         <span className="rounded-full bg-[#F4F0E7] px-3 py-1 text-xs font-semibold capitalize">
                           {o.status}
                         </span>
-                        {(o.status === "confirmed" || o.status === "ready") && (
+                        {(o.status === "confirmed" ||
+                          o.status === "preparing" ||
+                          o.status === "ready") && (
                           <button
                             onClick={() => cancelOrderAsAdmin(o._id)}
                             className="rounded-lg border border-red-200 px-2.5 py-1 text-xs font-semibold text-red-600 hover:bg-red-50"
@@ -592,33 +909,57 @@ function AdminDashboardInner() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
-                      {filteredUsers.map((u) => (
-                        <tr key={u._id} className="hover:bg-[#F4F0E7]">
-                          <td className="px-4 py-3">
-                            <div className="font-medium text-[#242B28]">{u.name}</div>
-                            {u.farmName && (
-                              <div className="text-xs text-[#777F79]">{u.farmName}</div>
-                            )}
-                          </td>
-                          <td className="px-4 py-3 text-[#777F79]">{u.email}</td>
-                          <td className="px-4 py-3">
-                            <span className="rounded-full bg-[#F4F0E7] px-2.5 py-0.5 text-xs font-semibold capitalize text-[#183C36]">
-                              {u.role}
-                            </span>
-                          </td>
-                          <td className="px-4 py-3">
-                            <select
-                              value={u.accountStatus}
-                              onChange={(e) => updateUserStatus(u._id, e.target.value)}
-                              className="rounded-lg border border-[#E4E0D7] bg-white px-2.5 py-1 text-xs"
-                            >
-                              <option value="active">Active</option>
-                              <option value="pending_review">Pending Review</option>
-                              <option value="suspended">Suspended</option>
-                            </select>
+                      {filteredUsers.length === 0 ? (
+                        <tr>
+                          <td
+                            colSpan={4}
+                            className="px-4 py-10 text-center text-sm text-[#777F79]"
+                          >
+                            {loadError
+                              ? "Unable to load users due to a server/database error."
+                              : "No users found matching your filter."}
                           </td>
                         </tr>
-                      ))}
+                      ) : (
+                        filteredUsers.map((u) => {
+                          const isCurrentAdmin = session?.user?.id === u._id;
+                          return (
+                            <tr key={u._id} className="hover:bg-[#F4F0E7]">
+                              <td className="px-4 py-3">
+                                <div className="font-medium text-[#242B28]">
+                                  {u.name}{" "}
+                                  {isCurrentAdmin && (
+                                    <span className="ml-1 rounded bg-[#183C36]/10 px-1.5 py-0.5 text-[10px] font-semibold text-[#183C36]">
+                                      You
+                                    </span>
+                                  )}
+                                </div>
+                                {u.farmName && (
+                                  <div className="text-xs text-[#777F79]">{u.farmName}</div>
+                                )}
+                              </td>
+                              <td className="px-4 py-3 text-[#777F79]">{u.email}</td>
+                              <td className="px-4 py-3">
+                                <span className="rounded-full bg-[#F4F0E7] px-2.5 py-0.5 text-xs font-semibold capitalize text-[#183C36]">
+                                  {u.role}
+                                </span>
+                              </td>
+                              <td className="px-4 py-3">
+                                <select
+                                  value={u.accountStatus}
+                                  disabled={isCurrentAdmin}
+                                  onChange={(e) => updateUserStatus(u._id, e.target.value)}
+                                  className="rounded-lg border border-[#E4E0D7] bg-white px-2.5 py-1 text-xs disabled:opacity-60"
+                                >
+                                  <option value="active">Active</option>
+                                  <option value="pending_review">Pending Review</option>
+                                  <option value="suspended">Suspended</option>
+                                </select>
+                              </td>
+                            </tr>
+                          );
+                        })
+                      )}
                     </tbody>
                   </table>
                 </div>

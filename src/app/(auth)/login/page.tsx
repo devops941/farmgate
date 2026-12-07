@@ -9,7 +9,8 @@ import { AuthShell } from "@/components/auth/AuthShell";
 
 const DEMO_ACCOUNTS = [
   {
-    label: "Buyer",
+    label: "Buyer 1",
+    sublabel: "Coimbatore Fresh Mart",
     email: "buyer1@farmgate.local",
     password: "FarmGate@123",
     role: "buyer",
@@ -17,7 +18,17 @@ const DEMO_ACCOUNTS = [
     textColor: "text-white",
   },
   {
-    label: "Farmer",
+    label: "Buyer 2",
+    sublabel: "Madurai Spice Kitchen",
+    email: "buyer2@farmgate.local",
+    password: "FarmGate@123",
+    role: "buyer",
+    color: "bg-[#d47a37] hover:bg-[#b8672b]",
+    textColor: "text-white",
+  },
+  {
+    label: "Farmer 1",
+    sublabel: "Pollachi Green Valley",
     email: "farmer1@farmgate.local",
     password: "FarmGate@123",
     role: "farmer",
@@ -25,7 +36,17 @@ const DEMO_ACCOUNTS = [
     textColor: "text-white",
   },
   {
+    label: "Farmer 2",
+    sublabel: "Madurai Heritage Farm",
+    email: "farmer2@farmgate.local",
+    password: "FarmGate@123",
+    role: "farmer",
+    color: "bg-[#2f7d58] hover:bg-[#246345]",
+    textColor: "text-white",
+  },
+  {
     label: "Super Admin",
+    sublabel: "Platform Console",
     email: "admin@gmail.com",
     password: "Admin@123",
     role: "admin",
@@ -86,7 +107,7 @@ function LoginForm() {
 
   async function handleDemoLogin(account: (typeof DEMO_ACCOUNTS)[number]) {
     setError("");
-    setDemoLoading(account.role);
+    setDemoLoading(account.email);
     setEmail(account.email);
     setPassword(account.password);
     const ok = await doLogin(account.email, account.password);
@@ -107,19 +128,24 @@ function LoginForm() {
             Quick Demo Login
           </span>
         </div>
-        <div className="grid grid-cols-3 gap-2">
+        <div className="grid grid-cols-2 gap-2">
           {DEMO_ACCOUNTS.map((account) => (
             <button
-              key={account.role}
+              key={account.email}
               type="button"
               disabled={demoLoading !== null || loading}
               onClick={() => handleDemoLogin(account)}
-              className={`flex items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-xs font-semibold transition disabled:opacity-60 ${account.color} ${account.textColor}`}
+              className={`flex flex-col items-center justify-center rounded-lg px-2.5 py-2 text-xs font-semibold transition disabled:opacity-60 ${
+                account.role === "admin" ? "col-span-2" : ""
+              } ${account.color} ${account.textColor}`}
             >
-              {demoLoading === account.role ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : null}
-              {account.label}
+              <span className="flex items-center gap-1.5">
+                {demoLoading === account.email ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : null}
+                {account.label}
+              </span>
+              <span className="text-[10px] font-normal opacity-85">{account.sublabel}</span>
             </button>
           ))}
         </div>

@@ -30,7 +30,45 @@ export async function connectDB(): Promise<typeof mongoose> {
     });
   }
 
-  cached.conn = await cached.promise;
+  try {
+    cached.conn = await cached.promise;
+  } catch (err) {
+    cached.promise = null;
+    throw err;
+  }
+
   await ensureDefaultAdmin();
   return cached.conn;
+}
+
+/**
+ * Runs `work` inside a MongoDB transaction when supported (replica set / Atlas),
+ * and falls back to non-session execution on standalone local MongoDB instances.
+ */
+export async function runInTransaction<T>(
+  work: (session: mongoose.ClientSession | null) => Promise<T>
+): Promise<T> {
+  const dbSession = await mongoose.startSession();
+  try {
+    let result!: T;
+    await dbSession.withTransaction(async () => {
+      result = await work(dbSession);
+    });
+    return result;
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : "";
+    const code =
+      typeof err === "object" && err !== null && "code" in err
+        ? (err as { code?: number }).code
+        : undefined;
+    if (
+      code === 20 ||
+      msg.includes("Transaction numbers are only allowed on a replica set")
+    ) {
+      return await work(null);
+    }
+    throw err;
+  } finally {
+    await dbSession.endSession();
+  }
 }

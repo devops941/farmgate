@@ -4,6 +4,8 @@ import mongoose from "mongoose";
 import { connectDB } from "@/lib/db";
 import { VerificationRequest } from "@/models/VerificationRequest";
 import { FarmerProfile } from "@/models/FarmerProfile";
+import "@/models/User";
+import "@/models/Farm";
 import { requireRole } from "@/lib/rbac";
 import { recordAuditLog } from "@/lib/audit";
 import { AppError, handleApiError, ok } from "@/lib/api-response";
@@ -22,7 +24,7 @@ export async function GET() {
 
     const requests = await VerificationRequest.find()
       .populate("farmerId", "name email phone location")
-      .populate("farmId", "name district state")
+      .populate("farmId", "farmName district state")
       .sort({ createdAt: -1 })
       .lean();
 
@@ -44,14 +46,14 @@ export async function PATCH(req: NextRequest) {
     const statusMap = {
       approve: "approved",
       reject: "rejected",
-      request_info: "additional_info_requested",
-      revoke: "revoked",
+      request_info: "info_requested",
+      revoke: "rejected",
     } as const;
 
     doc.status = statusMap[parsed.action];
     doc.reviewedBy = new mongoose.Types.ObjectId(session.user.id);
     doc.reviewedAt = new Date();
-    doc.reviewNotes = parsed.reviewNotes;
+    if (parsed.reviewNotes) doc.adminNotes = parsed.reviewNotes;
     if (parsed.action === "reject" || parsed.action === "revoke") {
       doc.rejectionReason = parsed.rejectionReason || "Did not meet verification criteria";
     }
@@ -63,10 +65,12 @@ export async function PATCH(req: NextRequest) {
         $set: {
           verificationStatus:
             parsed.action === "approve"
-              ? "verified"
-              : parsed.action === "reject" || parsed.action === "revoke"
-                ? "rejected"
-                : "pending",
+              ? "approved"
+              : parsed.action === "revoke"
+                ? "revoked"
+                : parsed.action === "reject"
+                  ? "rejected"
+                  : "pending",
         },
       }
     );

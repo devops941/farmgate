@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { useEffect, useState, useCallback, Suspense } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
@@ -268,7 +268,7 @@ function MarketplaceInner() {
           {toast.type === "success" ? (
             <Check className="h-4 w-4 text-[#3D956C]" />
           ) : (
-            <span className="text-[#D65B50]">âœ•</span>
+            <span className="text-[#D65B50]">✕</span>
           )}
           {toast.msg}
           {toast.type === "success" && (
@@ -276,7 +276,7 @@ function MarketplaceInner() {
               href="/dashboard/buyer?tab=cart"
               className="ml-2 rounded-lg bg-[#183C36] px-2.5 py-1 text-xs text-white hover:bg-[#122e29]"
             >
-              View Cart â†’
+              View Cart →
             </Link>
           )}
         </div>
@@ -352,14 +352,14 @@ function MarketplaceInner() {
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-[#242B28]">Price Range (â‚¹)</label>
+            <label className="block text-xs font-semibold text-[#242B28]">Price Range (₹)</label>
             <div className="mt-1.5 flex gap-2">
               <input
                 type="number"
                 min={0}
                 value={minPrice}
                 onChange={(e) => { setMinPrice(e.target.value); setPage(1); }}
-                placeholder="Min â‚¹"
+                placeholder="Min ₹"
                 className="w-1/2 rounded-lg border border-[#E4E0D7] bg-[#F4F0E7]/40 px-2.5 py-2 text-xs text-[#242B28] focus:border-[#183C36] focus:bg-white focus:outline-none"
               />
               <input
@@ -367,7 +367,7 @@ function MarketplaceInner() {
                 min={0}
                 value={maxPrice}
                 onChange={(e) => { setMaxPrice(e.target.value); setPage(1); }}
-                placeholder="Max â‚¹"
+                placeholder="Max ₹"
                 className="w-1/2 rounded-lg border border-[#E4E0D7] bg-[#F4F0E7]/40 px-2.5 py-2 text-xs text-[#242B28] focus:border-[#183C36] focus:bg-white focus:outline-none"
               />
             </div>
@@ -498,7 +498,7 @@ function MarketplaceInner() {
                         {item.title}
                       </Link>
                       <p className="text-xs text-[#777F79]">
-                        Variety: {item.cropVariety} â€¢{" "}
+                        Variety: {item.cropVariety} •{" "}
                         {item.farmerId?.farmName || item.farmerId?.name || "Local Farm"}
                       </p>
 
@@ -522,12 +522,12 @@ function MarketplaceInner() {
                       viewMode === "list" ? "sm:mt-0 sm:ml-6 sm:flex-col sm:items-end sm:border-t-0 sm:pt-0" : ""
                     }`}>
                       <div>
-                        <span className="text-lg font-bold text-[#183C36]">â‚¹{item.askingPrice}</span>
+                        <span className="text-lg font-bold text-[#183C36]">₹{item.askingPrice}</span>
                         <span className="text-xs text-[#777F79]">/{item.sellingUnit}</span>
                       </div>
 
                       <div className="flex items-center gap-1.5">
-                        {/* Wishlist Button â€” toggles filled red when wishlisted */}
+                        {/* Wishlist Button — toggles filled red when wishlisted */}
                         <button
                           type="button"
                           aria-label={isWishlisted ? "Remove from wishlist" : "Save to wishlist"}
@@ -550,13 +550,13 @@ function MarketplaceInner() {
                           )}
                         </button>
 
-                        {/* Cart Button â€” turns green with checkmark when in cart */}
+                        {/* Cart Button — turns green with checkmark when in cart */}
                         <button
                           type="button"
                           aria-label={isInCart ? "View cart" : "Add to cart"}
                           onClick={() => toggleCart(item._id)}
                           disabled={cartSpinning}
-                          title={isInCart ? "Already in cart â€” click to view" : "Add to cart"}
+                          title={isInCart ? "Already in cart — click to view" : "Add to cart"}
                           className={`rounded-lg p-2 transition disabled:opacity-60 ${
                             isInCart
                               ? "bg-[#3D956C] text-white hover:bg-[#2e7254]"

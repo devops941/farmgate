@@ -4,6 +4,7 @@ import mongoose from "mongoose";
 import { connectDB } from "@/lib/db";
 import { Cart } from "@/models/Cart";
 import { ProduceListing } from "@/models/ProduceListing";
+import "@/models/User";
 import { requireRole } from "@/lib/rbac";
 import { AppError, handleApiError, ok } from "@/lib/api-response";
 
@@ -54,10 +55,13 @@ export async function POST(req: NextRequest) {
             listingId: listing._id,
             farmerId: listing.farmerId,
             quantity: parsed.quantity,
-            unitPrice: listing.askingPrice,
+            sellingUnit: listing.sellingUnit,
+            priceAtAdd: listing.askingPrice,
             addedAt: new Date(),
           },
         ],
+        totalItems: parsed.quantity,
+        lastUpdated: new Date(),
       });
     } else {
       const idx = cart.items.findIndex(
@@ -66,16 +70,23 @@ export async function POST(req: NextRequest) {
       );
       if (idx >= 0) {
         cart.items[idx].quantity = parsed.quantity;
-        cart.items[idx].unitPrice = listing.askingPrice;
+        cart.items[idx].sellingUnit = listing.sellingUnit;
+        cart.items[idx].priceAtAdd = listing.askingPrice;
       } else {
         cart.items.push({
           listingId: listing._id,
           farmerId: listing.farmerId,
           quantity: parsed.quantity,
-          unitPrice: listing.askingPrice,
+          sellingUnit: listing.sellingUnit,
+          priceAtAdd: listing.askingPrice,
           addedAt: new Date(),
         });
       }
+      cart.totalItems = cart.items.reduce(
+        (sum: number, item: { quantity: number }) => sum + item.quantity,
+        0
+      );
+      cart.lastUpdated = new Date();
       await cart.save();
     }
 
